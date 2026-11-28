@@ -16,28 +16,33 @@ interface Props {
   counts: Record<ShelfChip, number>
   active: ShelfChip
   onPick: (chip: ShelfChip) => void
+  /**
+   * Bumped when a chip is picked from outside the row (the empty shelf's Show
+   * buttons). Each bump focuses the active chip and scrolls it into view,
+   * since the row scrolls sideways and it may be off screen. Picks in the row
+   * itself leave the row where it is.
+   */
+  reveal?: number
 }
 
-export function StageChips({ counts, active, onPick }: Props) {
+export function StageChips({ counts, active, onPick, reveal = 0 }: Props) {
   const chips: ShelfChip[] = [
     'all',
     ...STAGES,
     ...(counts.lost > 0 ? (['lost'] as const) : []),
   ]
   const activeRef = useRef<HTMLButtonElement>(null)
-  const shownActive = useRef(active)
-  // The row scrolls sideways, so a chip picked from elsewhere (the empty
-  // shelf's Show buttons) can be off screen. Bring it into view when the
-  // active chip changes; the first render keeps the row where it starts.
   useEffect(() => {
-    if (shownActive.current === active) return
-    shownActive.current = active
-    activeRef.current?.scrollIntoView?.({
+    const chip = activeRef.current
+    if (reveal === 0 || !chip) return
+    chip.focus({ preventScroll: true })
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    chip.scrollIntoView?.({
       block: 'nearest',
       inline: 'nearest',
-      behavior: 'smooth',
+      behavior: still?.matches ? 'auto' : 'smooth',
     })
-  }, [active])
+  }, [reveal])
   return (
     <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-0.5">
       {chips.map((chip) => {

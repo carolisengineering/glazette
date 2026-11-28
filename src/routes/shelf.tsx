@@ -39,6 +39,8 @@ export function ShelfScreen() {
   }, [loadedCount])
   const views = loaded ?? []
   const [chip, setChip] = useState<ShelfChip>('all')
+  // Bumped by the empty shelf's Show buttons, so the chip row reveals the chip.
+  const [reveal, setReveal] = useState(0)
   const [backupOpen, setBackupOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const now = new Date()
@@ -92,10 +94,21 @@ export function ShelfScreen() {
         </div>
       </header>
       <KilnBanner count={ready} />
-      <StageChips counts={counts} active={active} onPick={setChip} />
+      <StageChips
+        counts={counts}
+        active={active}
+        onPick={setChip}
+        reveal={reveal}
+      />
       {loaded && shown.length === 0 ? (
         active === 'all' && views.length > 0 ? (
-          <HiddenPieces counts={counts} onPick={setChip} />
+          <HiddenPieces
+            counts={counts}
+            onPick={(picked) => {
+              setChip(picked)
+              setReveal((n) => n + 1)
+            }}
+          />
         ) : (
           <p className="py-10 text-center text-[16px] text-muted">
             {active !== 'all'

@@ -1,7 +1,5 @@
 import type { ShelfChip } from '../db/queries'
-
-const pill =
-  'flex h-11 cursor-pointer items-center gap-2 rounded-full border border-border bg-surface px-3.5 text-[15px] font-semibold text-ink'
+import { pill } from './pill'
 
 const HIDDEN = [
   { chip: 'fired', word: 'fired' },
@@ -28,7 +26,7 @@ export function HiddenPieces({ counts, onPick }: Props) {
         <button
           key={chip}
           type="button"
-          className={pill}
+          className={`${pill} cursor-pointer`}
           onClick={() => onPick(chip)}
         >
           Show {counts[chip]} {word} {counts[chip] === 1 ? 'piece' : 'pieces'}

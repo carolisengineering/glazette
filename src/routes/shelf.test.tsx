@@ -334,23 +334,82 @@ test('tapping a show button selects that chip', async () => {
   expect(screen.getByText('Bowl')).toBeVisible()
 })
 
-test('a show button scrolls the chip it selects into view', async () => {
-  const scrolled: string[] = []
+/** Records each scrollIntoView: the element's text and the scroll behavior asked for. */
+function recordScrolls(): {
+  scrolled: { text: string; behavior?: ScrollBehavior }[]
+  restore: () => void
+} {
+  const scrolled: { text: string; behavior?: ScrollBehavior }[] = []
   const original = Element.prototype.scrollIntoView
-  Element.prototype.scrollIntoView = function (this: Element) {
-    scrolled.push(this.textContent ?? '')
+  Element.prototype.scrollIntoView = function (
+    this: Element,
+    arg?: boolean | ScrollIntoViewOptions,
+  ) {
+    scrolled.push({
+      text: this.textContent ?? '',
+      behavior: typeof arg === 'object' ? arg.behavior : undefined,
+    })
   }
+  return {
+    scrolled,
+    restore: () => {
+      Element.prototype.scrollIntoView = original
+    },
+  }
+}
+
+async function showOneFiredPiece() {
+  const cup = await createPiece({ name: 'Cup' })
+  await addStageEntry({ pieceId: cup, stage: 'fired', date: daysAgo(20) })
+  renderRoute('/')
+  const user = userEvent.setup()
+  await user.click(
+    await screen.findByRole('button', { name: 'Show 1 fired piece' }),
+  )
+}
+
+test('a show button brings the chip it selects into view and focuses it', async () => {
+  const { scrolled, restore } = recordScrolls()
   try {
-    const cup = await createPiece({ name: 'Cup' })
-    await addStageEntry({ pieceId: cup, stage: 'fired', date: daysAgo(20) })
-    renderRoute('/')
-    const user = userEvent.setup()
-    await user.click(
-      await screen.findByRole('button', { name: 'Show 1 fired piece' }),
-    )
-    expect(scrolled).toEqual(['Fired1'])
+    await showOneFiredPiece()
+    expect(scrolled).toEqual([{ text: 'Fired1', behavior: 'smooth' }])
+    expect(screen.getByRole('button', { name: /^Fired\s*1$/ })).toHaveFocus()
   } finally {
-    Element.prototype.scrollIntoView = original
+    restore()
+  }
+})
+
+test('with reduced motion the chip row jumps instead of sliding', async () => {
+  const { scrolled, restore } = recordScrolls()
+  const original = window.matchMedia
+  window.matchMedia = ((query: string) => ({
+    matches: query.includes('prefers-reduced-motion: reduce'),
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia
+  try {
+    await showOneFiredPiece()
+    expect(scrolled).toEqual([{ text: 'Fired1', behavior: 'auto' }])
+  } finally {
+    window.matchMedia = original
+    restore()
+  }
+})
+
+test('tapping a chip leaves the chip row where it is', async () => {
+  const { scrolled, restore } = recordScrolls()
+  try {
+    const id = await createPiece({ name: 'Round' })
+    await addStageEntry({ pieceId: id, stage: 'trimmed' })
+    renderRoute('/')
+    await screen.findByText('Round')
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /^Trimmed\s*1$/ }))
+    await user.click(screen.getByRole('button', { name: /^All\s*1$/ }))
+    expect(scrolled).toEqual([])
+  } finally {
+    restore()
   }
 })
 
