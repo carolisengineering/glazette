@@ -334,6 +334,26 @@ test('tapping a show button selects that chip', async () => {
   expect(screen.getByText('Bowl')).toBeVisible()
 })
 
+test('a show button scrolls the chip it selects into view', async () => {
+  const scrolled: string[] = []
+  const original = Element.prototype.scrollIntoView
+  Element.prototype.scrollIntoView = function (this: Element) {
+    scrolled.push(this.textContent ?? '')
+  }
+  try {
+    const cup = await createPiece({ name: 'Cup' })
+    await addStageEntry({ pieceId: cup, stage: 'fired', date: daysAgo(20) })
+    renderRoute('/')
+    const user = userEvent.setup()
+    await user.click(
+      await screen.findByRole('button', { name: 'Show 1 fired piece' }),
+    )
+    expect(scrolled).toEqual(['Fired1'])
+  } finally {
+    Element.prototype.scrollIntoView = original
+  }
+})
+
 test('a shelf whose only piece is deleted still says to add a piece', async () => {
   const id = await createPiece({ name: 'A' })
   await softDelete('pieces', id)

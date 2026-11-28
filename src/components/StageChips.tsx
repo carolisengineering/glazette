@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { ShelfChip } from '../db/queries'
 import { STAGES } from '../db/stage'
 
@@ -23,6 +24,20 @@ export function StageChips({ counts, active, onPick }: Props) {
     ...STAGES,
     ...(counts.lost > 0 ? (['lost'] as const) : []),
   ]
+  const activeRef = useRef<HTMLButtonElement>(null)
+  const shownActive = useRef(active)
+  // The row scrolls sideways, so a chip picked from elsewhere (the empty
+  // shelf's Show buttons) can be off screen. Bring it into view when the
+  // active chip changes; the first render keeps the row where it starts.
+  useEffect(() => {
+    if (shownActive.current === active) return
+    shownActive.current = active
+    activeRef.current?.scrollIntoView?.({
+      block: 'nearest',
+      inline: 'nearest',
+      behavior: 'smooth',
+    })
+  }, [active])
   return (
     <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-0.5">
       {chips.map((chip) => {
@@ -30,6 +45,7 @@ export function StageChips({ counts, active, onPick }: Props) {
         return (
           <button
             key={chip}
+            ref={on ? activeRef : undefined}
             type="button"
             aria-pressed={on}
             onClick={() => onPick(chip)}
