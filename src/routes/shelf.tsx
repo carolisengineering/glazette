@@ -3,6 +3,7 @@ import { AccountButton } from '../account/AccountButton'
 import { AccountSheet } from '../account/AccountSheet'
 import { BackupSheet } from '../backup/BackupSheet'
 import { BottomBar } from '../components/BottomBar'
+import { HiddenPieces } from '../components/HiddenPieces'
 import { KilnBanner } from '../components/KilnBanner'
 import { PieceCard } from '../components/PieceCard'
 import { StageChips } from '../components/StageChips'
@@ -93,13 +94,15 @@ export function ShelfScreen() {
       <KilnBanner count={ready} />
       <StageChips counts={counts} active={active} onPick={setChip} />
       {loaded && shown.length === 0 ? (
-        <p className="py-10 text-center text-[16px] text-muted">
-          {active !== 'all'
-            ? 'No pieces at this stage.'
-            : views.length === 0
-              ? 'Nothing here yet. Tap + to add a piece.'
-              : 'Nothing in progress. Fired and lost pieces are under their chips.'}
-        </p>
+        active === 'all' && views.length > 0 ? (
+          <HiddenPieces counts={counts} onPick={setChip} />
+        ) : (
+          <p className="py-10 text-center text-[16px] text-muted">
+            {active !== 'all'
+              ? 'No pieces at this stage.'
+              : 'Nothing here yet. Tap + to add a piece.'}
+          </p>
+        )
       ) : (
         <div className="shelf-grid">
           {shown.map((view) => (
