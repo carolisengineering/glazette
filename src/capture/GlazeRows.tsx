@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { PhotoImg } from '../components/PhotoImg'
+import { pill } from '../components/pill'
 import { useToast } from '../components/useToast'
 import { useLiveGlazes } from '../db/queries'
 import type { GlazeApplication } from '../db/types'
@@ -46,8 +47,6 @@ const METHODS: NonNullable<GlazeApplication['method']>[] = [
   'spray',
 ]
 
-const pill =
-  'flex h-11 items-center gap-2 rounded-full border border-border bg-surface px-3.5 text-[15px] font-semibold text-ink'
 const label = 'text-[13px] font-semibold tracking-[0.08em] text-muted uppercase'
 const input =
   'h-12 min-w-0 rounded-2xl border border-border bg-surface px-4 text-[16px] text-ink placeholder:text-[#6b7580]'

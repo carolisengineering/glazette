@@ -276,18 +276,153 @@ test('a stage chip with no pieces says so', async () => {
   ).not.toBeInTheDocument()
 })
 
-test('empty shelf says to add a piece; hidden pieces get a different message', async () => {
+test('an All shelf emptied by faded fired pieces offers to show them', async () => {
+  for (const name of ['A', 'B']) {
+    const id = await createPiece({ name })
+    await addStageEntry({ pieceId: id, stage: 'fired', date: daysAgo(20) })
+  }
+  renderRoute('/')
+  expect(
+    await screen.findByText('Nothing in progress right now.'),
+  ).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Show 2 fired pieces' }),
+  ).toBeVisible()
+  expect(screen.queryByRole('button', { name: /lost/ })).not.toBeInTheDocument()
+  expect(screen.queryByText(/under their chips/)).not.toBeInTheDocument()
+})
+
+test('an undated fired piece and a lost piece each get a singular button', async () => {
+  const cup = await createPiece({ name: 'Cup' })
+  await addStageEntry({ pieceId: cup, stage: 'fired' })
+  const bowl = await createPiece({ name: 'Bowl' })
+  await markLost(bowl, true)
+  renderRoute('/')
+  expect(
+    await screen.findByRole('button', { name: 'Show 1 fired piece' }),
+  ).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Show 1 lost piece' }),
+  ).toBeVisible()
+})
+
+test('a lost fired piece counts only under Lost', async () => {
+  const cup = await createPiece({ name: 'Cup' })
+  await addStageEntry({ pieceId: cup, stage: 'fired', date: daysAgo(20) })
+  await markLost(cup, true)
+  renderRoute('/')
+  expect(
+    await screen.findByRole('button', { name: 'Show 1 lost piece' }),
+  ).toBeVisible()
+  expect(
+    screen.queryByRole('button', { name: /fired/ }),
+  ).not.toBeInTheDocument()
+})
+
+test('tapping a show button selects that chip', async () => {
+  const bowl = await createPiece({ name: 'Bowl' })
+  await markLost(bowl, true)
+  renderRoute('/')
+  const user = userEvent.setup()
+  await user.click(
+    await screen.findByRole('button', { name: 'Show 1 lost piece' }),
+  )
+  expect(screen.getByRole('button', { name: /^Lost\s*1$/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  expect(screen.getByText('Bowl')).toBeVisible()
+})
+
+/** Records each scrollIntoView: the element's text and the scroll behavior asked for. */
+function recordScrolls(): {
+  scrolled: { text: string; behavior?: ScrollBehavior }[]
+  restore: () => void
+} {
+  const scrolled: { text: string; behavior?: ScrollBehavior }[] = []
+  const original = Element.prototype.scrollIntoView
+  Element.prototype.scrollIntoView = function (
+    this: Element,
+    arg?: boolean | ScrollIntoViewOptions,
+  ) {
+    scrolled.push({
+      text: this.textContent ?? '',
+      behavior: typeof arg === 'object' ? arg.behavior : undefined,
+    })
+  }
+  return {
+    scrolled,
+    restore: () => {
+      Element.prototype.scrollIntoView = original
+    },
+  }
+}
+
+async function showOneFiredPiece() {
+  const cup = await createPiece({ name: 'Cup' })
+  await addStageEntry({ pieceId: cup, stage: 'fired', date: daysAgo(20) })
+  renderRoute('/')
+  const user = userEvent.setup()
+  await user.click(
+    await screen.findByRole('button', { name: 'Show 1 fired piece' }),
+  )
+}
+
+test('a show button brings the chip it selects into view and focuses it', async () => {
+  const { scrolled, restore } = recordScrolls()
+  try {
+    await showOneFiredPiece()
+    expect(scrolled).toEqual([{ text: 'Fired1', behavior: 'smooth' }])
+    expect(screen.getByRole('button', { name: /^Fired\s*1$/ })).toHaveFocus()
+  } finally {
+    restore()
+  }
+})
+
+test('with reduced motion the chip row jumps instead of sliding', async () => {
+  const { scrolled, restore } = recordScrolls()
+  const original = window.matchMedia
+  window.matchMedia = ((query: string) => ({
+    matches: query.includes('prefers-reduced-motion: reduce'),
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia
+  try {
+    await showOneFiredPiece()
+    expect(scrolled).toEqual([{ text: 'Fired1', behavior: 'auto' }])
+  } finally {
+    window.matchMedia = original
+    restore()
+  }
+})
+
+test('tapping a chip leaves the chip row where it is', async () => {
+  const { scrolled, restore } = recordScrolls()
+  try {
+    const id = await createPiece({ name: 'Round' })
+    await addStageEntry({ pieceId: id, stage: 'trimmed' })
+    renderRoute('/')
+    await screen.findByText('Round')
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /^Trimmed\s*1$/ }))
+    await user.click(screen.getByRole('button', { name: /^All\s*1$/ }))
+    expect(scrolled).toEqual([])
+  } finally {
+    restore()
+  }
+})
+
+test('a shelf whose only piece is deleted still says to add a piece', async () => {
+  const id = await createPiece({ name: 'A' })
+  await softDelete('pieces', id)
   renderRoute('/')
   expect(
     await screen.findByText('Nothing here yet. Tap + to add a piece.'),
   ).toBeVisible()
-  const id = await createPiece({ name: 'A' })
-  await markLost(id, true)
   expect(
-    await screen.findByText(
-      'Nothing in progress. Fired and lost pieces are under their chips.',
-    ),
-  ).toBeVisible()
+    screen.queryByRole('button', { name: /^Show/ }),
+  ).not.toBeInTheDocument()
 })
 
 describe('account button', () => {
