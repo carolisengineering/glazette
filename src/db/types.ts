@@ -99,6 +99,11 @@ export interface Photo {
   lastPieceId?: string
   lastEntryId?: string
   lastStage?: Stage
+  // Where a swatch lost to sync was: its glaze (with that copy's color) or combo.
+  // Cleared when it comes back.
+  lastGlazeId?: string
+  lastComboId?: string
+  lastColor?: string
   purgedAt?: string // removed for good by the server; only a stub is left there
   updatedAt?: string // stamped on every local change
   mergedInto?: string // id of the photo this duplicate was merged into

@@ -82,4 +82,7 @@ export const UNDELETE_PHOTO: Readonly<Partial<Photo>> = Object.freeze({
   lastPieceId: undefined,
   lastEntryId: undefined,
   lastStage: undefined,
+  lastGlazeId: undefined,
+  lastComboId: undefined,
+  lastColor: undefined,
 })

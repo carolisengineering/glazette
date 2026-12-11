@@ -96,6 +96,65 @@ test('a dropped photo nothing shows goes to Recently Deleted with its place', as
   expect(row?.updatedAt && row.updatedAt > T2).toBe(true)
 })
 
+test('a swatch dropped from a glaze goes to Recently Deleted with the glaze and its color', async () => {
+  await seed({ photos: [photo('ph9', { swatch: 1 })] })
+
+  expect(
+    await releaseDropped(db, [
+      { photoId: 'ph9', glazeId: 'g1', color: '#112233' },
+    ]),
+  ).toBe(1)
+
+  const row = await db.photos.get('ph9')
+  expect(row?.deletedAt).toBeTruthy()
+  expect(row).toMatchObject({ lastGlazeId: 'g1', lastColor: '#112233' })
+  expect(row?.lastPieceId).toBeUndefined()
+  expect(row?.updatedAt && row.updatedAt > T2).toBe(true)
+})
+
+test('a photo dropped from a combo goes to Recently Deleted with the combo', async () => {
+  await seed({ photos: [photo('ph9', { swatch: 1 })] })
+
+  expect(
+    await releaseDropped(db, [{ photoId: 'ph9', comboId: 'combo-1' }]),
+  ).toBe(1)
+
+  const row = await db.photos.get('ph9')
+  expect(row?.deletedAt).toBeTruthy()
+  expect(row?.lastComboId).toBe('combo-1')
+  expect(row?.lastGlazeId).toBeUndefined()
+})
+
+test('a drop with no place throws the photo away', async () => {
+  await seed({ photos: [photo('ph9', { swatch: 1 })] })
+
+  expect(await releaseDropped(db, [{ photoId: 'ph9' }])).toBe(1)
+
+  const row = await db.photos.get('ph9')
+  expect(row?.deletedAt).toBeTruthy()
+  expect(row?.lastPieceId).toBeUndefined()
+  expect(row?.lastGlazeId).toBeUndefined()
+  expect(row?.lastComboId).toBeUndefined()
+  expect(row?.lastColor).toBeUndefined()
+})
+
+test('a swatch a live glaze still links stays', async () => {
+  await seed({
+    photos: [photo('ph9', { swatch: 1 })],
+    glazes: [glaze({ swatchPhotoId: 'ph9' })],
+  })
+
+  expect(
+    await releaseDropped(db, [
+      { photoId: 'ph9', glazeId: 'g2', color: '#112233' },
+    ]),
+  ).toBe(0)
+
+  const row = await db.photos.get('ph9')
+  expect(row?.deletedAt).toBeUndefined()
+  expect(row?.lastGlazeId).toBeUndefined()
+})
+
 describe('a photo a live step, glaze or combo still shows stays', () => {
   test.each([
     ['step', { steps: [step('e2')] }],
