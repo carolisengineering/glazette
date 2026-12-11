@@ -463,6 +463,20 @@ describe('recently deleted', () => {
     expect((await listed()).items.map((i) => i.id)).toEqual(['ph2'])
   })
 
+  test('the deleted list shows a swatch photo lost to sync', async () => {
+    await push({
+      records: [
+        gone('ph1', T1, T1, 'photo', { swatch: 1, lastGlazeId: 'g1' }),
+        gone('ph2', T1, T1, 'photo', { swatch: 1, lastComboId: 'combo-1' }),
+        gone('ph3', T1, T1, 'photo', { swatch: 1 }),
+      ],
+    })
+    expect((await listed()).items.map((i) => i.id).sort()).toEqual([
+      'ph1',
+      'ph2',
+    ])
+  })
+
   test('the list leaves out stubs', async () => {
     await push({ records: [gone('p1', T1), gone('p2', T1)] })
     await env.DB.prepare(
