@@ -1602,3 +1602,55 @@ test("restoring rejects a combo row that isn't valid", async () => {
   }
   expect(await db.combos.count()).toBe(0)
 })
+
+test('a lost swatch restored onto a glaze matched by name points at the local glaze', async () => {
+  await db.glazes.add(comboGlaze('g1', 'Tenmoku'))
+  const zip = zipOf(
+    backup({
+      glazes: [comboGlaze('bg1', 'Tenmoku')],
+      photos: [
+        {
+          ...photoMeta('ph1', H1),
+          swatch: 1,
+          deletedAt: '2026-11-30T10:00:00.000Z',
+          lastGlazeId: 'bg1',
+          lastColor: '#222222',
+        },
+      ],
+    }),
+    [H1],
+  )
+
+  await importZip(zip)
+
+  expect(await db.photos.get('ph1')).toMatchObject({
+    lastGlazeId: 'g1',
+    lastColor: '#222222',
+  })
+})
+
+test('a lost combo photo restored points at the combo rebuilt from local glazes', async () => {
+  await db.glazes.bulkAdd([
+    comboGlaze('g1', 'Tenmoku'),
+    comboGlaze('g2', 'Celadon'),
+  ])
+  const zip = zipOf(
+    backup({
+      glazes: [comboGlaze('bg1', 'Tenmoku'), comboGlaze('g2', 'Celadon')],
+      combos: [comboRow(['bg1', 'g2'], 'sw0', { deletedAt: '2026-11-30' })],
+      photos: [
+        {
+          ...photoMeta('ph1', H1),
+          swatch: 1,
+          deletedAt: '2026-11-30T10:00:00.000Z',
+          lastComboId: comboId(['bg1', 'g2']),
+        },
+      ],
+    }),
+    [H1],
+  )
+
+  await importZip(zip)
+
+  expect((await db.photos.get('ph1'))?.lastComboId).toBe(comboId(['g1', 'g2']))
+})

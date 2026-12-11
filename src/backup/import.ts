@@ -157,7 +157,27 @@ async function merge(json: BackupJson, files: Unzipped): Promise<ImportResult> {
     }),
     count,
   )
-  const photos = await mergePhotos(json.photos, files, count)
+  // A swatch lost to sync remembers its glaze or combo by id; follow both to
+  // the ids here.
+  const comboIds = new Map(
+    (json.combos ?? []).map((c) => [
+      c.id,
+      comboId(c.layers.map((l) => glazes.idMap.get(l) ?? l)),
+    ]),
+  )
+  const photos = await mergePhotos(
+    json.photos.map((p) => ({
+      ...p,
+      ...(p.lastGlazeId && {
+        lastGlazeId: glazes.idMap.get(p.lastGlazeId) ?? p.lastGlazeId,
+      }),
+      ...(p.lastComboId && {
+        lastComboId: comboIds.get(p.lastComboId) ?? p.lastComboId,
+      }),
+    })),
+    files,
+    count,
+  )
   // Glazes go in once their swatch photos are matched, so each links the
   // photo's id here.
   const glazeRows = glazes.rows.map((g) => {
