@@ -188,7 +188,9 @@ export function RecentlyDeleted({ onBack }: { onBack: () => void }) {
           text:
             result.kind === 'glaze'
               ? `Put back the swatch for ${result.name}.`
-              : `Put back the combo photo for ${result.name}.`,
+              : result.name
+                ? `Put back the combo photo for ${result.name}.`
+                : 'Put back the combo photo.',
         })
       } else {
         const home = await putBackPhoto(row.photo.id)

@@ -35,6 +35,9 @@ export async function releaseSwatch(
   if (combosUsing > 0) return false
   await db.photos.update(photoId, {
     deletedAt: now,
+    lastGlazeId: undefined,
+    lastComboId: undefined,
+    lastColor: undefined,
     updatedAt: changeTime(photo, now),
   })
   return true

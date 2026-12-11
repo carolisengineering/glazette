@@ -124,6 +124,18 @@ test('a combo photo goes back on its combo, bringing back the combo and its dele
   expect((await db.photos.get('ph2'))?.deletedAt).toBeUndefined()
 })
 
+test('a combo with a layer glaze missing from this device is put back with no name', async () => {
+  await db.glazes.add(glaze('g1', 'Celadon'))
+  await db.combos.add(combo({ deletedAt: T2 }))
+  await db.photos.bulkAdd([
+    photo('ph1', 'a', { deletedAt: T2 }),
+    photo('ph2', 'b', { deletedAt: T2, lastComboId: 'combo-1' }),
+  ])
+
+  expect(await putBackSwatch('ph2', db)).toEqual({ kind: 'combo' })
+  expect((await db.combos.get('combo-1'))?.swatchPhotoId).toBe('ph2')
+})
+
 test("each write is dated past the row's last change", async () => {
   await db.glazes.bulkAdd([
     glaze('g1', 'Celadon', { updatedAt: FUTURE }),

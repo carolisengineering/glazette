@@ -20,7 +20,11 @@ export interface DroppedPhoto {
   comboId?: string
 }
 
-/** The photo fields that remember a drop's place. */
+/**
+ * The photo fields that remember a drop's place. A swatch place also clears
+ * the other swatch fields, so a stale one an older device left can't linger.
+ * A step place is left as it was.
+ */
 function placeOf(drop: DroppedPhoto): Partial<Photo> {
   if (drop.pieceId !== undefined) {
     return {
@@ -30,12 +34,24 @@ function placeOf(drop: DroppedPhoto): Partial<Photo> {
     }
   }
   if (drop.glazeId !== undefined) {
-    return drop.color === undefined
-      ? { lastGlazeId: drop.glazeId }
-      : { lastGlazeId: drop.glazeId, lastColor: drop.color }
+    return {
+      lastGlazeId: drop.glazeId,
+      lastComboId: undefined,
+      lastColor: drop.color,
+    }
   }
-  if (drop.comboId !== undefined) return { lastComboId: drop.comboId }
-  return {}
+  if (drop.comboId !== undefined) {
+    return {
+      lastComboId: drop.comboId,
+      lastGlazeId: undefined,
+      lastColor: undefined,
+    }
+  }
+  return {
+    lastGlazeId: undefined,
+    lastComboId: undefined,
+    lastColor: undefined,
+  }
 }
 
 /**

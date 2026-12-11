@@ -55,6 +55,7 @@ beforeEach(async () => {
   await db.delete()
   await db.open()
   vi.mocked(fetchDeleted).mockReset().mockResolvedValue([])
+  vi.mocked(track).mockClear()
   vi.mocked(requestSync).mockReset()
   vi.mocked(syncRecords).mockReset().mockResolvedValue('done')
   useSync.setState({ syncing: false, failed: false })
@@ -165,6 +166,25 @@ test('a lost swatch shows the glaze name as it is now', async () => {
   expect(await screen.findByText('Swatch for Tenmoku Renamed')).toBeVisible()
 })
 
+test('a lost combo photo with a layer glaze missing says Put back the combo photo', async () => {
+  await db.glazes.add(glaze('g1', 'Celadon'))
+  await db.combos.add({
+    id: 'c1',
+    layers: ['g1', 'g2'],
+    swatchPhotoId: 'other',
+  })
+  await db.photos.add(
+    photo('sw1', { deletedAt: T, swatch: 1, lastComboId: 'c1' }),
+  )
+  vi.mocked(fetchDeleted).mockResolvedValue([item('photo', 'sw1')])
+  const user = userEvent.setup()
+  render(<RecentlyDeleted onBack={() => {}} />)
+  await user.click(await screen.findByRole('button', { name: 'Put back' }))
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    /^Put back the combo photo\.$/,
+  )
+})
+
 test('a lost combo photo shows its combo and puts back onto it', async () => {
   await db.glazes.bulkAdd([glaze('g1', 'Tenmoku'), glaze('g2', 'Celadon')])
   await db.combos.add({
@@ -196,6 +216,23 @@ test("a lost swatch whose glaze isn't here reads Swatch", async () => {
   vi.mocked(fetchDeleted).mockResolvedValue([item('photo', 'sw1')])
   render(<RecentlyDeleted onBack={() => {}} />)
   expect(await screen.findByText('Swatch')).toBeVisible()
+})
+
+test('a lost swatch whose glaze is gone fails to put back and keeps its row', async () => {
+  await db.photos.add(
+    photo('sw1', { deletedAt: T, swatch: 1, lastGlazeId: 'gone' }),
+  )
+  vi.mocked(fetchDeleted).mockResolvedValue([item('photo', 'sw1')])
+  const user = userEvent.setup()
+  render(<RecentlyDeleted onBack={() => {}} />)
+  await user.click(await screen.findByRole('button', { name: 'Put back' }))
+  expect(
+    await screen.findByText("Couldn't put that back. Try again."),
+  ).toBeVisible()
+  expect(screen.getByText('Swatch')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Put back' })).toBeEnabled()
+  expect(track).not.toHaveBeenCalled()
+  expect((await db.photos.get('sw1'))?.deletedAt).toBe(T)
 })
 
 test('a failed put back says so and keeps the row', async () => {

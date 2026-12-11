@@ -151,6 +151,56 @@ test('a drop with no place throws the photo away', async () => {
   expect(row?.lastColor).toBeUndefined()
 })
 
+test('a drop with no place clears a stale swatch place', async () => {
+  await seed({
+    photos: [
+      photo('ph9', {
+        swatch: 1,
+        lastGlazeId: 'g1',
+        lastComboId: 'c1',
+        lastColor: '#112233',
+      }),
+    ],
+  })
+
+  expect(await releaseDropped(db, [{ photoId: 'ph9' }])).toBe(1)
+
+  const row = await db.photos.get('ph9')
+  expect(row?.deletedAt).toBeTruthy()
+  expect(row?.lastGlazeId).toBeUndefined()
+  expect(row?.lastComboId).toBeUndefined()
+  expect(row?.lastColor).toBeUndefined()
+})
+
+test('a combo drop clears a stale glaze place', async () => {
+  await seed({
+    photos: [
+      photo('ph9', { swatch: 1, lastGlazeId: 'g1', lastColor: '#112233' }),
+    ],
+  })
+
+  expect(
+    await releaseDropped(db, [{ photoId: 'ph9', comboId: 'combo-1' }]),
+  ).toBe(1)
+
+  const row = await db.photos.get('ph9')
+  expect(row?.lastComboId).toBe('combo-1')
+  expect(row?.lastGlazeId).toBeUndefined()
+  expect(row?.lastColor).toBeUndefined()
+})
+
+test('a glaze drop clears a stale combo place', async () => {
+  await seed({
+    photos: [photo('ph9', { swatch: 1, lastComboId: 'c1' })],
+  })
+
+  expect(await releaseDropped(db, [{ photoId: 'ph9', glazeId: 'g1' }])).toBe(1)
+
+  const row = await db.photos.get('ph9')
+  expect(row?.lastGlazeId).toBe('g1')
+  expect(row?.lastComboId).toBeUndefined()
+})
+
 test('a swatch a live glaze still links stays', async () => {
   await seed({
     photos: [photo('ph9', { swatch: 1 })],

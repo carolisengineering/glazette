@@ -7,13 +7,13 @@ import type { Glaze } from './types'
 
 export type PutBackSwatchResult =
   | { kind: 'glaze'; name: string }
-  | { kind: 'combo'; name: string }
+  | { kind: 'combo'; name?: string }
 
 /**
  * Brings a swatch photo lost in a sync conflict back onto its glaze or combo.
  * A deleted glaze or combo (and a combo's deleted glazes) comes back too. A
  * glaze takes the color its dropped copy had when that was saved. A different
- * swatch there is thrown away without a place. Returns what it went back on,
+ * swatch there is thrown away without a place. Returns what it went back on (a combo has no name when a layer glaze isn't on this device),
  * or undefined (changing nothing) when the photo is missing, live, purged or
  * placeless, or its glaze or combo is gone.
  */
@@ -67,6 +67,8 @@ export function putBackSwatch(
         if (combo.swatchPhotoId !== id) {
           await releaseSwatch(db, combo.swatchPhotoId, now)
         }
+        // A name built from only some of the layers would mislead.
+        if (present.length < layers.length) return { kind: 'combo' }
         return {
           kind: 'combo',
           name: present.map((g) => g.name).join(' over '),

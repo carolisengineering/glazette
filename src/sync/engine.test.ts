@@ -1266,15 +1266,18 @@ describe('a swatch a glaze or combo drops in a conflict', () => {
     await expectDropped('ph1')
   })
 
-  test('a glaze that had no swatch ends with none and the new swatch in Recently Deleted', async () => {
-    await sharedGlaze(false)
-    await replaceOnA()
-    await editOnB()
+  test.each(['a first', 'b first'] as const)(
+    'a glaze that had no swatch ends with none and the new swatch in Recently Deleted (%s)',
+    async (order) => {
+      await sharedGlaze(false)
+      await replaceOnA()
+      await editOnB()
 
-    await syncAll('a first')
+      await syncAll(order)
 
-    await expectDropped(undefined)
-  })
+      await expectDropped(undefined)
+    },
+  )
 
   test('put back on one device returns the swatch on both', async () => {
     await sharedGlaze()
