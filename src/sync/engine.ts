@@ -45,9 +45,9 @@ export type SyncOutcome = 'done' | StopReason
 /**
  * One sync with the account: pull and apply what changed there, merge
  * same-named glazes and clays on the first sync for this account, merge
- * photos of the same image, send each photo a step's losing copy showed to
- * Recently Deleted, settle photos against the steps that show them, then push
- * what changed here. Never throws.
+ * photos of the same image, send each photo a step's, glaze's or combo's
+ * losing copy showed to Recently Deleted, settle photos against the steps that
+ * show them, then push what changed here. Never throws.
  */
 export async function syncOnce(
   db: GlazetteDB,
@@ -84,8 +84,9 @@ async function run(
     if (page.more && page.cursor <= cursor) {
       throw new Error(`Sync pull is stuck at cursor ${cursor}`)
     }
-    // A step's losing copy's photo is held with the page, so a sync that
-    // stops before the release still releases it next time.
+    // The photo a step's, glaze's or combo's losing copy showed is held with
+    // the page, so a sync that stops before the release still releases it
+    // next time.
     if (full) {
       await quietly(db, async () => {
         const { dropped } = await applyRecords(db, page.records)
@@ -116,10 +117,11 @@ async function run(
   // The same image under two ids becomes one photo, so its changes are in
   // the push below.
   await mergePhotosByHash(db)
-  // A photo that one copy of a step showed and the kept copy doesn't goes to
-  // Recently Deleted, once the whole pull is in so a step later in it that
-  // shows the photo keeps it. After the merge, so the same image under another
-  // id is merged rather than deleted.
+  // A photo that one copy of a step, glaze or combo showed and the kept copy
+  // doesn't goes to Recently Deleted, once the whole pull is in so a step,
+  // glaze or combo later in it that shows the photo keeps it, and a photo
+  // deleted in it stays deleted without a place. After the merge, so the same
+  // image under another id is merged rather than deleted.
   await releaseHeld(db)
   // With the whole pull in, each photo follows the steps that show it: a
   // deleted step's photo is deleted, and a photo a live step shows comes back.
@@ -143,8 +145,8 @@ async function run(
         chunk.filter((record) => !skippedKeys.has(recordKey(record))),
       )
     })
-    // A rejected step can drop a photo too. Tracked, so the next sync sends
-    // the delete.
+    // A rejected step, glaze or combo can drop a photo too. Tracked, so the
+    // next sync sends the delete.
     await releaseHeld(db)
   }
 
