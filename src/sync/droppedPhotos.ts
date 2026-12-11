@@ -29,8 +29,10 @@ function placeOf(drop: DroppedPhoto): Partial<Photo> {
       lastStage: drop.stage,
     }
   }
-  if (drop.glazeId !== undefined && drop.color !== undefined) {
-    return { lastGlazeId: drop.glazeId, lastColor: drop.color }
+  if (drop.glazeId !== undefined) {
+    return drop.color === undefined
+      ? { lastGlazeId: drop.glazeId }
+      : { lastGlazeId: drop.glazeId, lastColor: drop.color }
   }
   if (drop.comboId !== undefined) return { lastComboId: drop.comboId }
   return {}

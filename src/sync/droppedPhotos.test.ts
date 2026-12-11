@@ -112,6 +112,17 @@ test('a swatch dropped from a glaze goes to Recently Deleted with the glaze and 
   expect(row?.updatedAt && row.updatedAt > T2).toBe(true)
 })
 
+test('a swatch dropped from a glaze with no color keeps the glaze as its place', async () => {
+  await seed({ photos: [photo('ph9', { swatch: 1 })] })
+
+  expect(await releaseDropped(db, [{ photoId: 'ph9', glazeId: 'g1' }])).toBe(1)
+
+  const row = await db.photos.get('ph9')
+  expect(row?.deletedAt).toBeTruthy()
+  expect(row?.lastGlazeId).toBe('g1')
+  expect(row?.lastColor).toBeUndefined()
+})
+
 test('a photo dropped from a combo goes to Recently Deleted with the combo', async () => {
   await seed({ photos: [photo('ph9', { swatch: 1 })] })
 
@@ -123,6 +134,8 @@ test('a photo dropped from a combo goes to Recently Deleted with the combo', asy
   expect(row?.deletedAt).toBeTruthy()
   expect(row?.lastComboId).toBe('combo-1')
   expect(row?.lastGlazeId).toBeUndefined()
+  expect(row?.lastColor).toBeUndefined()
+  expect(row?.lastPieceId).toBeUndefined()
 })
 
 test('a drop with no place throws the photo away', async () => {
