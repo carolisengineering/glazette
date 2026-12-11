@@ -6,8 +6,9 @@ import { PhotoImg } from '../components/PhotoImg'
 import { usePhotoUrl } from '../components/usePhotoUrl'
 import { db } from '../db/db'
 import { putBackPhoto, putBackPiece } from '../db/putBack'
+import { putBackSwatch } from '../db/putBackSwatch'
 import { displayName, latestEntry } from '../db/stage'
-import type { Photo, Piece } from '../db/types'
+import type { Combo, Glaze, Photo, Piece } from '../db/types'
 import { bytesOf } from '../photos/bytes'
 import { type DeletedRow, daysLeftLabel, deletedRows } from '../sync/deleted'
 import { fetchDeleted } from '../sync/transport'
@@ -63,6 +64,13 @@ function PieceThumb({ piece }: { piece: Piece }) {
   return (
     <PhotoImg photoId={photoId ?? undefined} thumb className={thumbClass} />
   )
+}
+
+function swatchLabel(swatch: { kind: 'glaze' | 'combo'; name?: string }) {
+  if (swatch.name === undefined) return 'Swatch'
+  return swatch.kind === 'glaze'
+    ? `Swatch for ${swatch.name}`
+    : `Combo of ${swatch.name}`
 }
 
 /** What was deleted in the last 30 days, with a way to put each back. */
@@ -126,10 +134,21 @@ export function RecentlyDeleted({ onBack }: { onBack: () => void }) {
     const pieceRows = (await db.pieces.bulkGet([...pieceIds])).filter(
       (p): p is Piece => !!p,
     )
+    const comboIds = photoRows.flatMap((p) => p.lastComboId ?? [])
+    const comboRows = (await db.combos.bulkGet(comboIds)).filter(
+      (c): c is Combo => !!c,
+    )
+    const glazeIds = new Set(photoRows.flatMap((p) => p.lastGlazeId ?? []))
+    for (const c of comboRows) for (const id of c.layers) glazeIds.add(id)
+    const glazeRows = (await db.glazes.bulkGet([...glazeIds])).filter(
+      (g): g is Glaze => !!g,
+    )
     return deletedRows(
       items,
       new Map(pieceRows.map((p) => [p.id, p])),
       new Map(photoRows.map((p) => [p.id, p])),
+      new Map(glazeRows.map((g) => [g.id, g])),
+      new Map(comboRows.map((c) => [c.id, c])),
     )
   }, [items])
 
@@ -157,6 +176,20 @@ export function RecentlyDeleted({ onBack }: { onBack: () => void }) {
         await putBackPiece(row.piece.id)
         track('put_back', { kind: 'piece' })
         setSaid({ ok: true, text: `Put back ${displayName(row.piece)}.` })
+      } else if (row.swatch) {
+        const result = await putBackSwatch(row.photo.id)
+        if (!result) {
+          failed()
+          return
+        }
+        track('put_back', { kind: 'swatch' })
+        setSaid({
+          ok: true,
+          text:
+            result.kind === 'glaze'
+              ? `Put back the swatch for ${result.name}.`
+              : `Put back the combo photo for ${result.name}.`,
+        })
       } else {
         const home = await putBackPhoto(row.photo.id)
         track('put_back', { kind: 'photo' })
@@ -211,9 +244,11 @@ export function RecentlyDeleted({ onBack }: { onBack: () => void }) {
             const name =
               row.kind === 'piece'
                 ? displayName(row.piece)
-                : row.piece
-                  ? `Photo from ${displayName(row.piece)}`
-                  : 'Photo'
+                : row.swatch
+                  ? swatchLabel(row.swatch)
+                  : row.piece
+                    ? `Photo from ${displayName(row.piece)}`
+                    : 'Photo'
             const nameId = `${nameIds}-${row.kind}-${id}`
             return (
               <li key={`${row.kind}:${id}`} className="flex items-center gap-3">

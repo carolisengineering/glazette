@@ -1,4 +1,4 @@
-import type { Photo, Piece } from '../db/types'
+import type { Combo, Glaze, Photo, Piece } from '../db/types'
 import { daysLeftLabel, deletedRows } from './deleted'
 
 const HEARD = '2026-01-01T00:00:00.000Z'
@@ -65,6 +65,8 @@ test('only rows still deleted here are listed', () => {
     ],
     pieces,
     photos,
+    new Map(),
+    new Map(),
   )
   expect(
     rows.map((r) => (r.kind === 'piece' ? r.piece.id : r.photo.id)),
@@ -84,6 +86,8 @@ test('a photo row carries its piece', () => {
     ],
     pieces,
     photos,
+    new Map(),
+    new Map(),
   )
   expect(rows[0]).toMatchObject({ kind: 'photo', piece: { id: 'p1' } })
   expect(rows[1]).toMatchObject({ kind: 'photo' })
@@ -101,6 +105,8 @@ test("a photo whose piece was purged doesn't name it", () => {
     [{ kind: 'photo', id: 'ph', heardAt: HEARD }],
     pieces,
     photos,
+    new Map(),
+    new Map(),
   )
   expect(row).toMatchObject({ kind: 'photo', photo: { id: 'ph' } })
   expect(row && 'piece' in row ? row.piece : undefined).toBeUndefined()
@@ -113,6 +119,69 @@ test('a deleted swatch photo is not listed', () => {
       [{ kind: 'photo', id: 'sw', heardAt: HEARD }],
       new Map(),
       photos,
+      new Map(),
+      new Map(),
     ),
   ).toEqual([])
+})
+
+const glaze = (id: string, name: string): Glaze => ({ id, name, color: '#888' })
+const combo = (id: string, layers: string[]): Combo => ({
+  id,
+  layers,
+  swatchPhotoId: 'x',
+})
+const lost = (id: string) => [{ kind: 'photo' as const, id, heardAt: HEARD }]
+
+test("a swatch lost to sync is listed with its glaze's current name", () => {
+  const photos = map([
+    photo('sw', { deletedAt: T, swatch: 1, lastGlazeId: 'g1' }),
+  ])
+  const [row] = deletedRows(
+    lost('sw'),
+    new Map(),
+    photos,
+    map([glaze('g1', 'Tenmoku')]),
+    new Map(),
+  )
+  expect(row).toMatchObject({
+    kind: 'photo',
+    swatch: { kind: 'glaze', name: 'Tenmoku' },
+  })
+})
+
+test('a combo photo lost to sync is listed with its layers top first', () => {
+  const photos = map([
+    photo('sw', { deletedAt: T, swatch: 1, lastComboId: 'c1' }),
+  ])
+  const [row] = deletedRows(
+    lost('sw'),
+    new Map(),
+    photos,
+    map([glaze('a', 'A'), glaze('b', 'B'), glaze('c', 'C')]),
+    map([combo('c1', ['a', 'b', 'c'])]),
+  )
+  expect(row).toMatchObject({
+    swatch: { kind: 'combo', name: 'A over B over C' },
+  })
+})
+
+test("a lost swatch whose glaze isn't here yet is listed without a name", () => {
+  const photos = map([
+    photo('g', { deletedAt: T, swatch: 1, lastGlazeId: 'g1' }),
+    photo('c', { deletedAt: T, swatch: 1, lastComboId: 'c1' }),
+    photo('l', { deletedAt: T, swatch: 1, lastComboId: 'c2' }),
+  ])
+  const rows = deletedRows(
+    [...lost('g'), ...lost('c'), ...lost('l')],
+    new Map(),
+    photos,
+    map([glaze('a', 'A')]),
+    map([combo('c2', ['a', 'missing'])]),
+  )
+  expect(rows.map((r) => r.kind === 'photo' && r.swatch)).toEqual([
+    { kind: 'glaze' },
+    { kind: 'combo' },
+    { kind: 'combo' },
+  ])
 })
