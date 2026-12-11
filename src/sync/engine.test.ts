@@ -8,6 +8,7 @@ import {
 } from '../../shared/syncProtocol'
 import { GlazetteDB } from '../db/db'
 import { putBackPhoto, putBackPiece } from '../db/putBack'
+import { putBackSwatch } from '../db/putBackSwatch'
 import type { Piece } from '../db/types'
 import { setSinkForTests } from '../telemetry/telemetry'
 import { SyncStopped, syncOnce, type Transport } from './engine'
@@ -1273,6 +1274,31 @@ describe('a swatch a glaze or combo drops in a conflict', () => {
     await syncAll('a first')
 
     await expectDropped(undefined)
+  })
+
+  test('put back on one device returns the swatch on both', async () => {
+    await sharedGlaze()
+    await replaceOnA()
+    await editOnB()
+    await syncAll('a first')
+
+    expect(await putBackSwatch('ph2', b)).toEqual({
+      kind: 'glaze',
+      name: 'Shino',
+    })
+    await syncOnce(b, server, ME)
+    await syncOnce(a, server, ME)
+
+    for (const db of [a, b]) {
+      expect(await db.glazes.get('g1')).toMatchObject({
+        swatchPhotoId: 'ph2',
+        color: '#222222',
+      })
+      expect((await db.photos.get('ph2'))?.deletedAt).toBeUndefined()
+      const old = await db.photos.get('ph1')
+      expect(old?.deletedAt).toBeTruthy()
+      expect(old?.lastGlazeId).toBeUndefined()
+    }
   })
 
   test('a swatch replaced on one device alone is thrown away without a place', async () => {

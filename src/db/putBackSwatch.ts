@@ -1,0 +1,79 @@
+import { changeTime } from '../sync/records'
+import { db as appDb, type GlazetteDB } from './db'
+import { bringBack } from './putBack'
+import { isHexColor } from './rowChecks'
+import { releaseSwatch } from './swatch'
+import type { Glaze } from './types'
+
+export type PutBackSwatchResult =
+  | { kind: 'glaze'; name: string }
+  | { kind: 'combo'; name: string }
+
+/**
+ * Brings a swatch photo lost in a sync conflict back onto its glaze or combo.
+ * A deleted glaze or combo (and a combo's deleted glazes) comes back too. A
+ * glaze takes the color its dropped copy had when that was saved. A different
+ * swatch there is thrown away without a place. Returns what it went back on,
+ * or undefined (changing nothing) when the photo is missing, live, purged or
+ * placeless, or its glaze or combo is gone.
+ */
+export function putBackSwatch(
+  id: string,
+  db: GlazetteDB = appDb,
+): Promise<PutBackSwatchResult | undefined> {
+  return db.transaction(
+    'rw',
+    [db.photos, db.photoBytes, db.glazes, db.combos],
+    async (): Promise<PutBackSwatchResult | undefined> => {
+      const photo = await db.photos.get(id)
+      if (!photo?.deletedAt || photo.purgedAt) return undefined
+      const now = new Date().toISOString()
+
+      if (photo.lastGlazeId) {
+        const glaze = await db.glazes.get(photo.lastGlazeId)
+        if (!glaze) return undefined
+        await bringBack(db, [photo], now)
+        await db.glazes.update(glaze.id, {
+          swatchPhotoId: id,
+          deletedAt: undefined,
+          ...(isHexColor(photo.lastColor) ? { color: photo.lastColor } : {}),
+          updatedAt: changeTime(glaze, now),
+        })
+        if (glaze.swatchPhotoId && glaze.swatchPhotoId !== id) {
+          await releaseSwatch(db, glaze.swatchPhotoId, now)
+        }
+        return { kind: 'glaze', name: glaze.name }
+      }
+
+      if (photo.lastComboId) {
+        const combo = await db.combos.get(photo.lastComboId)
+        if (!combo || combo.purgedAt) return undefined
+        await bringBack(db, [photo], now)
+        await db.combos.update(combo.id, {
+          swatchPhotoId: id,
+          deletedAt: undefined,
+          purgedAt: undefined,
+          updatedAt: changeTime(combo, now),
+        })
+        const layers = await db.glazes.bulkGet(combo.layers)
+        const present = layers.filter((g): g is Glaze => !!g)
+        for (const g of present) {
+          if (!g.deletedAt) continue
+          await db.glazes.update(g.id, {
+            deletedAt: undefined,
+            updatedAt: changeTime(g, now),
+          })
+        }
+        if (combo.swatchPhotoId !== id) {
+          await releaseSwatch(db, combo.swatchPhotoId, now)
+        }
+        return {
+          kind: 'combo',
+          name: present.map((g) => g.name).join(' over '),
+        }
+      }
+
+      return undefined
+    },
+  )
+}

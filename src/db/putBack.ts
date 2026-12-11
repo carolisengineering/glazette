@@ -21,7 +21,7 @@ const tablesOf = (db: GlazetteDB) => [
  * their bytes. Every put-back write is dated past the row's last change, so it
  * wins over the delete even when this device's clock is behind.
  */
-async function bringBack(
+export async function bringBack(
   db: GlazetteDB,
   photos: Photo[],
   now: string,
