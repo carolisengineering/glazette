@@ -76,6 +76,19 @@ export const db = new GlazetteDB()
 
 export const newId = (): string => crypto.randomUUID()
 
+/**
+ * Clears a swatch place from a photo. A photo deleted with a step place or
+ * none writes it, so a stale place an older device left on a live photo can't
+ * list it as a swatch lost to sync.
+ */
+export const NO_SWATCH_PLACE: Readonly<
+  Pick<Photo, 'lastGlazeId' | 'lastComboId' | 'lastColor'>
+> = Object.freeze({
+  lastGlazeId: undefined,
+  lastComboId: undefined,
+  lastColor: undefined,
+})
+
 /** What undeleting a photo changes: it's live again and forgets where it was. */
 export const UNDELETE_PHOTO: Readonly<Partial<Photo>> = Object.freeze({
   deletedAt: undefined,

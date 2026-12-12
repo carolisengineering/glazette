@@ -78,6 +78,26 @@ test('a photo whose only step was deleted is deleted, and remembers where it was
   })
 })
 
+test('a photo deleted with its step drops an old swatch place', async () => {
+  await seed(
+    [
+      photo('ph1', {
+        lastGlazeId: 'g1',
+        lastComboId: 'c1',
+        lastColor: '#112233',
+      }),
+    ],
+    [step('e1', 'ph1', { deletedAt: T2 })],
+  )
+  await settlePhotos(db)
+  const row = await db.photos.get('ph1')
+  expect(row?.deletedAt).toBeTruthy()
+  expect(row?.lastEntryId).toBe('e1')
+  expect(row?.lastGlazeId).toBeUndefined()
+  expect(row?.lastComboId).toBeUndefined()
+  expect(row?.lastColor).toBeUndefined()
+})
+
 test('a photo on another live step stays', async () => {
   await seed(
     [photo('ph1')],

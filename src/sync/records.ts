@@ -408,6 +408,14 @@ function winningRow(
       if (mine[key] !== undefined) row[key] = mine[key]
     }
   }
+  if (record.kind === 'photo' && !row.deletedAt) {
+    // A live photo has no swatch place. An older version's undelete leaves
+    // one behind, and a later delete that kept it would list the photo as a
+    // swatch lost to sync.
+    delete row.lastGlazeId
+    delete row.lastComboId
+    delete row.lastColor
+  }
   if (record.kind === 'photo') {
     // Details without bytes here: the bytes are fetched later.
     const hasBytes = !!row.blob || heldHashes.has(row.hash as string)

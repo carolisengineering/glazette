@@ -1,4 +1,9 @@
-import { type GlazetteDB, newId, UNDELETE_PHOTO } from '../db/db'
+import {
+  type GlazetteDB,
+  NO_SWATCH_PLACE,
+  newId,
+  UNDELETE_PHOTO,
+} from '../db/db'
 import { compareEntries } from '../db/stage'
 import type { Combo, Glaze, Photo, StageEntry } from '../db/types'
 import { hashesHeld, keepBytes } from '../photos/bytes'
@@ -39,9 +44,9 @@ function addTo<T>(map: Map<string, T[]>, key: string, item: T): void {
  * brought in every step. A deleted photo that a live step shows comes back
  * (a live step on a deleted piece counts, but one on a purged piece counts as
  * deleted). A live photo that only deleted steps show is deleted, and
- * remembers the step it was on. A deleted photo without that place gets it
- * from a deleted step. A photo no step shows is left alone:
- * only an actual delete deletes a photo. Merged duplicates are left alone.
+ * remembers the step it was on (dropping any old swatch place). A deleted
+ * photo without that place gets it from a deleted step. A photo no step shows
+ * is left alone: only an actual delete deletes a photo. Merged duplicates are left alone.
  * A live glaze's or combo's swatch counts as shown, like a live step's photo,
  * but a deleted glaze's or combo's doesn't delete it or give it a place.
  *
@@ -121,6 +126,7 @@ export function settlePhotos(db: GlazetteDB): Promise<void> {
             changes: {
               deletedAt: now,
               ...place,
+              ...NO_SWATCH_PLACE,
               updatedAt: changeTime(photo, now),
             },
           })

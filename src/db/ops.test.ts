@@ -259,6 +259,26 @@ test('removing a photo from a step remembers where it was', async () => {
   })
 })
 
+test('removing a photo from a step clears an old swatch place', async () => {
+  const pieceId = await createPiece({ photo: photo('h1') })
+  const [entry] = await db.entries.where('pieceId').equals(pieceId).toArray()
+  const photoId = entry.photoId as string
+  await db.photos.update(photoId, {
+    lastGlazeId: 'g1',
+    lastComboId: 'c1',
+    lastColor: '#112233',
+  })
+
+  await removePhoto(entry.id)
+
+  const row = await db.photos.get(photoId)
+  expect(row?.deletedAt).toBeTruthy()
+  expect(row?.lastEntryId).toBe(entry.id)
+  expect(row?.lastGlazeId).toBeUndefined()
+  expect(row?.lastComboId).toBeUndefined()
+  expect(row?.lastColor).toBeUndefined()
+})
+
 test('undeleting a photo clears everything removing it set', async () => {
   const pieceId = await createPiece({ photo: photo('h1') })
   const [entry] = await db.entries.where('pieceId').equals(pieceId).toArray()

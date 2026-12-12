@@ -3,7 +3,7 @@ import { strFromU8, type Unzipped, unzipSync } from 'fflate'
 import { PHOTO_HASH } from '../../shared/photoProtocol'
 import { EPOCH } from '../../shared/syncProtocol'
 import { comboId } from '../db/combos'
-import { db, newId, UNDELETE_PHOTO } from '../db/db'
+import { db, NO_SWATCH_PLACE, newId, UNDELETE_PHOTO } from '../db/db'
 import {
   isClayRow,
   isComboRow,
@@ -331,7 +331,8 @@ async function carrySwatches(
  * As removePhoto does in the app: a photo is deleted only when no live step
  * shows it and no live glaze or combo has it as its swatch, because identical
  * photos share one row. Runs after the steps are written and the swatch links
- * fixed, so it sees the merged state.
+ * fixed, so it sees the merged state. A released photo drops any old swatch
+ * place.
  */
 async function releaseUnusedPhotos(candidates: Map<string, string>) {
   if (candidates.size === 0) return
@@ -351,6 +352,7 @@ async function releaseUnusedPhotos(candidates: Map<string, string>) {
             key: id,
             changes: {
               deletedAt: candidates.get(id),
+              ...NO_SWATCH_PLACE,
               updatedAt: changeTime(photo, now),
             },
           },

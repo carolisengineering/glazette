@@ -1104,6 +1104,31 @@ test('an incoming photo tombstone applies to a local photo with the same hash th
   )
 })
 
+test('an incoming photo tombstone clears an old swatch place on the local photo', async () => {
+  await db.photos.add({
+    ...photoRow('local-ph', H1),
+    lastGlazeId: 'g1',
+    lastComboId: 'c1',
+    lastColor: '#112233',
+  })
+  const zip = zipOf(
+    backup({
+      photos: [
+        { ...photoMeta('ph1', H1), deletedAt: '2026-11-04T09:00:00.000Z' },
+      ],
+    }),
+    [H1],
+  )
+
+  await importZip(zip)
+
+  const row = await db.photos.get('local-ph')
+  expect(row?.deletedAt).toBe('2026-11-04T09:00:00.000Z')
+  expect(row?.lastGlazeId).toBeUndefined()
+  expect(row?.lastComboId).toBeUndefined()
+  expect(row?.lastColor).toBeUndefined()
+})
+
 test('an incoming photo tombstone does not delete a local photo a live step uses', async () => {
   await db.photos.add(photoRow('local-ph', H1))
   await db.entries.add({

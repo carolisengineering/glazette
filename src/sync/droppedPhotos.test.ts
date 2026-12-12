@@ -172,6 +172,26 @@ test('a drop with no place clears a stale swatch place', async () => {
   expect(row?.lastColor).toBeUndefined()
 })
 
+test('a step drop clears a stale swatch place', async () => {
+  await seed({
+    photos: [
+      photo('ph2', {
+        lastGlazeId: 'g1',
+        lastComboId: 'c1',
+        lastColor: '#112233',
+      }),
+    ],
+  })
+
+  expect(await releaseDropped(db, [drop()])).toBe(1)
+
+  const row = await db.photos.get('ph2')
+  expect(row?.lastEntryId).toBe('e1')
+  expect(row?.lastGlazeId).toBeUndefined()
+  expect(row?.lastComboId).toBeUndefined()
+  expect(row?.lastColor).toBeUndefined()
+})
+
 test('a combo drop clears a stale glaze place', async () => {
   await seed({
     photos: [

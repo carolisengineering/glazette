@@ -219,6 +219,31 @@ test("toRecord leaves a photo's bytes and flags behind", () => {
 })
 
 describe('photo records', () => {
+  test('a pulled live photo drops an old swatch place and keeps its step place', async () => {
+    const swatchPlace = {
+      lastGlazeId: 'g1',
+      lastComboId: 'c1',
+      lastColor: '#112233',
+    }
+    const stepPlace = {
+      lastPieceId: 'p1',
+      lastEntryId: 'e1',
+      lastStage: 'thrown',
+    }
+    await applyRecords(db, [
+      photoRecord('ph1', T2, { ...swatchPlace, ...stepPlace }),
+      photoRecord('ph2', T2, { ...swatchPlace, deletedAt: T2 }),
+    ])
+
+    const live = await db.photos.get('ph1')
+    expect(live).toMatchObject(stepPlace)
+    expect(live?.lastGlazeId).toBeUndefined()
+    expect(live?.lastComboId).toBeUndefined()
+    expect(live?.lastColor).toBeUndefined()
+    // A deleted photo keeps its place.
+    expect(await db.photos.get('ph2')).toMatchObject(swatchPlace)
+  })
+
   test('a pulled photo with no bytes here waits to download', async () => {
     await applyRecords(db, [photoRecord('ph1', T2)])
     const row = await db.photos.get('ph1')

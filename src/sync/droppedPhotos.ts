@@ -1,4 +1,4 @@
-import type { GlazetteDB } from '../db/db'
+import { type GlazetteDB, NO_SWATCH_PLACE } from '../db/db'
 import type { Photo, Stage } from '../db/types'
 import { changeTime } from './records'
 
@@ -21,9 +21,9 @@ export interface DroppedPhoto {
 }
 
 /**
- * The photo fields that remember a drop's place. A swatch place also clears
- * the other swatch fields, so a stale one an older device left can't linger.
- * A step place is left as it was.
+ * The photo fields that remember a drop's place. Every drop clears the swatch
+ * fields its place doesn't set, so a stale one an older device left can't
+ * linger. A swatch place leaves the step fields as they were.
  */
 function placeOf(drop: DroppedPhoto): Partial<Photo> {
   if (drop.pieceId !== undefined) {
@@ -31,6 +31,7 @@ function placeOf(drop: DroppedPhoto): Partial<Photo> {
       lastPieceId: drop.pieceId,
       lastEntryId: drop.entryId,
       lastStage: drop.stage,
+      ...NO_SWATCH_PLACE,
     }
   }
   if (drop.glazeId !== undefined) {
@@ -47,11 +48,7 @@ function placeOf(drop: DroppedPhoto): Partial<Photo> {
       lastColor: undefined,
     }
   }
-  return {
-    lastGlazeId: undefined,
-    lastComboId: undefined,
-    lastColor: undefined,
-  }
+  return { ...NO_SWATCH_PLACE }
 }
 
 /**
