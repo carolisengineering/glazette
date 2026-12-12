@@ -9,7 +9,7 @@ import {
 import { GlazetteDB } from '../db/db'
 import { putBackPhoto, putBackPiece } from '../db/putBack'
 import { putBackSwatch } from '../db/putBackSwatch'
-import type { Piece } from '../db/types'
+import type { Photo, Piece } from '../db/types'
 import { setSinkForTests } from '../telemetry/telemetry'
 import { SyncStopped, syncOnce, type Transport } from './engine'
 import { toRecord } from './records'
@@ -1318,13 +1318,14 @@ describe('a swatch a glaze or combo drops in a conflict', () => {
     expect((await b.photos.get('ph2'))?.deletedAt).toBeUndefined()
   })
 
-  test('a swatch replaced on purpose stays out of Recently Deleted when its delete arrives in a later pull', async () => {
-    await sharedGlaze()
-    await replaceOnA()
-    // A's push is split: the glaze reaches the server first, B syncs, then
-    // the photos (ph1's delete among them) arrive.
+  /**
+   * The test server, with the first push split the way a push in chunks can
+   * be: its glaze records reach the server, `between` runs, then the rest
+   * (photos come after glazes) arrive.
+   */
+  function splitFirstPush(between: () => Promise<void>): Transport {
     let split = false
-    const splitting: Transport = {
+    return {
       pull: (since) => server.pull(since),
       push: async (records) => {
         if (split) return server.push(records)
@@ -1332,17 +1333,30 @@ describe('a swatch a glaze or combo drops in a conflict', () => {
         const glazes = await server.push(
           records.filter((r) => r.kind === 'glaze'),
         )
-        await syncOnce(b, server, ME)
+        await between()
         const rest = await server.push(
           records.filter((r) => r.kind !== 'glaze'),
         )
         return { rejected: [...glazes.rejected, ...rest.rejected] }
       },
     }
+  }
+
+  test('a swatch replaced on purpose stays out of Recently Deleted when its delete arrives in a later pull', async () => {
+    await sharedGlaze()
+    await replaceOnA()
+    let midway: Photo | undefined
+    const splitting = splitFirstPush(async () => {
+      await syncOnce(b, server, ME)
+      midway = await b.photos.get('ph1')
+    })
 
     await syncOnce(a, splitting, ME)
-    expect(split).toBe(true)
+    // B pulled the new swatch without ph1's delete, and left ph1 for A to
+    // release.
     expect((await b.glazes.get('g1'))?.swatchPhotoId).toBe('ph2')
+    expect(midway).toBeDefined()
+    expect(midway?.deletedAt).toBeUndefined()
     await syncOnce(b, server, ME)
     await syncOnce(a, server, ME)
 
@@ -1354,6 +1368,37 @@ describe('a swatch a glaze or combo drops in a conflict', () => {
       expect(old?.lastColor).toBeUndefined()
     }
     expect(onServer('photo', 'ph1')?.data.lastGlazeId).toBeUndefined()
+  })
+
+  test('a put back whose push is split keeps the swatch it replaced in Recently Deleted on both', async () => {
+    await sharedGlaze()
+    await replaceOnA()
+    await editOnB()
+    await syncAll('a first')
+    expect(await putBackSwatch('ph2', b)).toBeDefined()
+    let between = false
+    const splitting = splitFirstPush(async () => {
+      await syncOnce(a, server, ME)
+      between = true
+    })
+
+    await syncOnce(b, splitting, ME)
+    expect(between).toBe(true)
+    await syncOnce(a, server, ME)
+    await syncOnce(b, server, ME)
+
+    for (const db of [a, b]) {
+      expect(await db.glazes.get('g1')).toMatchObject({
+        swatchPhotoId: 'ph2',
+        color: '#222222',
+      })
+      expect((await db.photos.get('ph2'))?.deletedAt).toBeUndefined()
+      const old = await db.photos.get('ph1')
+      expect(old?.deletedAt).toBeTruthy()
+      expect(old).toMatchObject({ lastGlazeId: 'g1', lastColor: '#111111' })
+    }
+    expect(await dirtyCount(a)).toBe(0)
+    expect(await dirtyCount(b)).toBe(0)
   })
 
   test('a glaze deleted on the other device later throws the new swatch away', async () => {

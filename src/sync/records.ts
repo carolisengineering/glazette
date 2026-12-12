@@ -204,7 +204,7 @@ export interface ApplyResult {
   /**
    * Each photo a step's, glaze's or combo's losing copy showed that the copy
    * kept doesn't, with that step, glaze or combo as its place, or with none
-   * when it was thrown away on purpose (see applyRecords and releaseDropped).
+   * when the copy that stays is deleted (see applyRecords and releaseDropped).
    */
   dropped: DroppedPhoto[]
 }
@@ -245,8 +245,8 @@ const isStub = (record: SyncRecord) =>
  * local row, skipping any this version can't use. Written rows end clean.
  * When the two copies of a step, glaze or combo show different photos, the
  * photo on the copy that loses is reported in `dropped`, whichever side lost.
- * The swatch of a local glaze or combo with no unsynced changes is reported
- * with no place: the newer copy replaced it on purpose.
+ * The swatch of a local glaze or combo with no unsynced changes isn't
+ * reported: the device that replaced it releases it.
  * Nothing is released here: the caller releases the drops once the whole pull
  * is in, so a photo's own record in it is seen first.
  * A stub always wins, whatever its change time (see stubbedRow).
@@ -338,18 +338,18 @@ export function applyRecords(
           }
           // This copy's swatch is at risk only when the copy has changes not
           // yet synced. A copy unchanged here is already on the server, so the
-          // newer record was made knowing its swatch and replaced or removed
-          // it on purpose. It gets no place, even when its delete comes in a
-          // later pull.
+          // newer record was made knowing its swatch, and the device that made
+          // it releases that swatch itself. Its delete (with any place) comes
+          // in this pull or a later one, so this device leaves the photo be: a
+          // release here could beat that delete and lose its place.
           if (
             swatched &&
-            typeof mine?.swatchPhotoId === 'string' &&
+            mine?.dirty &&
+            typeof mine.swatchPhotoId === 'string' &&
             mine.swatchPhotoId !== row.swatchPhotoId
           ) {
             result.dropped.push(
-              mine.dirty
-                ? droppedSwatch(kind, mine.swatchPhotoId, row, mine)
-                : { photoId: mine.swatchPhotoId },
+              droppedSwatch(kind, mine.swatchPhotoId, row, mine),
             )
           }
         }
