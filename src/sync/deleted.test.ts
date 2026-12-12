@@ -1,4 +1,5 @@
 import type { Combo, Glaze, Photo, Piece } from '../db/types'
+import { photoRow } from '../test/rows'
 import { daysLeftLabel, deletedRows } from './deleted'
 
 const HEARD = '2026-01-01T00:00:00.000Z'
@@ -23,14 +24,8 @@ const piece = (id: string, extra: Partial<Piece> = {}): Piece => ({
   updatedAt: T,
   ...extra,
 })
-const photo = (id: string, extra: Partial<Photo> = {}): Photo => ({
-  id,
-  hash: 'a'.repeat(64),
-  width: 1,
-  height: 1,
-  takenAt: T,
-  ...extra,
-})
+const photo = (id: string, extra: Partial<Photo> = {}): Photo =>
+  photoRow(id, 'a'.repeat(64), { takenAt: T, ...extra })
 const map = <V extends { id: string }>(rows: V[]) =>
   new Map(rows.map((r) => [r.id, r]))
 

@@ -1,6 +1,7 @@
 import { CHANGED_AT, EPOCH } from '../../shared/syncProtocol'
 import { GlazetteDB } from '../db/db'
 import type { Photo, StageEntry } from '../db/types'
+import { photoRow } from '../test/rows'
 import { readDirty } from './records'
 import { onLocalChange, quietly, SYNCED_TABLES } from './track'
 
@@ -198,14 +199,11 @@ test('quiet writes leave rows as written', async () => {
   expect(after?.updatedAt).toBe(stamped)
 })
 
-const photo = (id: string, extra: Partial<Photo> = {}): Photo => ({
-  id,
-  hash: 'a'.repeat(64),
-  width: 1,
-  height: 1,
-  takenAt: '2026-11-08T10:00:00.000Z',
-  ...extra,
-})
+const photo = (id: string, extra: Partial<Photo> = {}): Photo =>
+  photoRow(id, 'a'.repeat(64), {
+    takenAt: '2026-11-08T10:00:00.000Z',
+    ...extra,
+  })
 
 test('a new photo row is dirty and stamped, and waits to upload only if told', async () => {
   const listener = vi.fn()

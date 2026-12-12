@@ -1,14 +1,12 @@
-import type { ProcessedImage } from '../photos/process'
+import { processedPhoto } from '../test/photos'
 import { useCaptureStore } from './store'
 
-const photo: ProcessedImage = {
-  blob: new Blob(['a']),
-  thumb: new Blob(['b']),
+const photo = processedPhoto('h', {
+  hash: 'h',
   width: 10,
   height: 10,
-  hash: 'h',
   takenAt: '2026-11-01T10:00:00.000Z',
-}
+})
 
 test('store reset clears photo and mode', () => {
   const s = useCaptureStore.getState()

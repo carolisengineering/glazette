@@ -1,9 +1,8 @@
+import { photoRow, T1, T2 } from '../test/rows'
 import { db } from './db'
 import { putBackPhoto, putBackPiece } from './putBack'
 import type { Photo, Piece, StageEntry } from './types'
 
-const T1 = '2026-01-01T00:00:00.000Z'
-const T2 = '2026-02-01T00:00:00.000Z'
 const HASH = 'a'.repeat(64)
 
 beforeEach(async () => {
@@ -22,14 +21,8 @@ const step = (
   pieceId: string,
   extra: Partial<StageEntry> = {},
 ): StageEntry => ({ id, pieceId, stage: 'thrown', ...extra })
-const photo = (id: string, extra: Partial<Photo> = {}): Photo => ({
-  id,
-  hash: HASH,
-  width: 1,
-  height: 1,
-  takenAt: T2,
-  ...extra,
-})
+const photo = (id: string, extra: Partial<Photo> = {}): Photo =>
+  photoRow(id, HASH, { takenAt: T2, ...extra })
 const holdBytes = () => db.photoBytes.add({ hash: HASH, blob: new Blob(['x']) })
 
 /** Seeds without tracking, as a synced device would hold the rows. */

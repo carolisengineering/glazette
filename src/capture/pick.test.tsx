@@ -4,14 +4,16 @@ import { db } from '../db/db'
 import {
   addStageEntry,
   createPiece,
-  ensureDefaults,
   markLost,
   softDelete,
   upsertClay,
   upsertGlaze,
 } from '../db/ops'
-import { type ProcessedImage, processImage } from '../photos/process'
+import { processImage } from '../photos/process'
+import { resetAppDb } from '../test/appDb'
+import { photoFile, processedPhoto } from '../test/photos'
 import { renderRoute } from '../test/renderRoute'
+import { uploadAndUsePhoto } from '../test/ui'
 import { PickPieceSheet } from './PickPieceSheet'
 import { useCaptureStore } from './store'
 
@@ -20,14 +22,7 @@ vi.mock('../photos/process', async (importOriginal) => ({
   processImage: vi.fn(),
 }))
 
-const processed: ProcessedImage = {
-  blob: new Blob(['full'], { type: 'image/jpeg' }),
-  thumb: new Blob(['thumb'], { type: 'image/jpeg' }),
-  width: 800,
-  height: 600,
-  hash: 'hash-1',
-  takenAt: '2026-10-30T09:00:00.000Z',
-}
+const processed = processedPhoto()
 
 async function seed(name: string, updatedAt: string, clayName?: string) {
   const clayId = clayName ? await upsertClay(clayName) : undefined
@@ -37,14 +32,10 @@ async function seed(name: string, updatedAt: string, clayName?: string) {
 }
 
 beforeEach(async () => {
-  await db.delete()
-  await db.open()
-  await ensureDefaults()
+  await resetAppDb()
   useCaptureStore.getState().reset()
   vi.mocked(processImage).mockReset()
   vi.mocked(processImage).mockResolvedValue(processed)
-  URL.createObjectURL = vi.fn(() => `blob:${crypto.randomUUID()}`)
-  URL.revokeObjectURL = vi.fn()
 })
 
 /** Names shown in the pick list, top to bottom. */
@@ -116,13 +107,7 @@ test('tapping a row changes the selection and Not here calls onNew; no rows mean
 })
 
 async function useUpdatePhoto() {
-  await userEvent.upload(
-    await screen.findByTestId('capture-input'),
-    new File(['x'], 'a.jpg', { type: 'image/jpeg' }),
-  )
-  await userEvent.click(
-    await screen.findByRole('button', { name: 'Use photo' }),
-  )
+  await uploadAndUsePhoto(photoFile('a.jpg'))
 }
 
 test('in Update mode, Use photo opens the pick sheet; picking leads to the stage strip and Change returns', async () => {

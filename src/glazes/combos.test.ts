@@ -8,6 +8,7 @@ import type {
   Piece,
   StageEntry,
 } from '../db/types'
+import { comboRow, entryRow, glazeRow, layerRow, pieceRow } from '../test/rows'
 import {
   buildComboViews,
   comboCountWith,
@@ -18,38 +19,23 @@ import {
   useComboViews,
 } from './combos'
 
-const glaze = (
-  id: string,
-  name: string,
-  extra: Partial<Glaze> = {},
-): Glaze => ({ id, name, color: '#fff', ...extra })
-const combo = (layers: string[], extra: Partial<Combo> = {}): Combo => ({
-  id: `combo-${layers.join('-')}`,
-  layers,
-  swatchPhotoId: 'p',
-  ...extra,
-})
-const piece = (id: string): Piece => ({
-  id,
-  createdAt: '2026-10-01T00:00:00Z',
-  updatedAt: '2026-10-01T00:00:00Z',
-})
-const glazedEntry = (pieceId: string): StageEntry => ({
-  id: `e-${pieceId}`,
-  pieceId,
-  stage: 'glazed',
-  date: '2026-10-02',
-})
+const OCT_1 = '2026-10-01T00:00:00Z'
+const glaze = (id: string, name: string, extra: Partial<Glaze> = {}): Glaze =>
+  glazeRow(id, name, { color: '#fff', ...extra })
+const combo = (layers: string[], extra: Partial<Combo> = {}): Combo =>
+  comboRow(layers, 'p', { id: `combo-${layers.join('-')}`, ...extra })
+const piece = (id: string): Piece =>
+  pieceRow(id, { createdAt: OCT_1, updatedAt: OCT_1 })
+const glazedEntry = (pieceId: string): StageEntry =>
+  entryRow(`e-${pieceId}`, pieceId, 'glazed', { date: '2026-10-02' })
 const apps = (pieceId: string, ids: string[]): GlazeApplication[] =>
-  ids.map((glazeId, order) => ({
-    id: `app-${pieceId}-${order}`,
-    entryId: `e-${pieceId}`,
-    pieceId,
-    glazeId,
-    order,
-    dips: 3,
-    method: 'dip',
-  })) as GlazeApplication[]
+  ids.map((glazeId, order) =>
+    layerRow(`app-${pieceId}-${order}`, `e-${pieceId}`, pieceId, glazeId, {
+      order,
+      dips: 3,
+      method: 'dip',
+    }),
+  )
 
 const G = [glaze('g1', 'Celadon'), glaze('g2', 'Tenmoku'), glaze('g3', 'Chun')]
 

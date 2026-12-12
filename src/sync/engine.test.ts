@@ -9,16 +9,12 @@ import {
 import { GlazetteDB } from '../db/db'
 import { putBackPhoto, putBackPiece } from '../db/putBack'
 import { putBackSwatch } from '../db/putBackSwatch'
-import type { Piece } from '../db/types'
 import { setSinkForTests } from '../telemetry/telemetry'
+import { pieceRow, T1, T2, T3 } from '../test/rows'
 import { SyncStopped, syncOnce, type Transport } from './engine'
 import { toRecord } from './records'
 import { createTestServer } from './testServer'
 import { SYNCED_TABLES } from './track'
-
-const T1 = '2026-01-01T00:00:00.000Z'
-const T2 = '2026-02-01T00:00:00.000Z'
-const T3 = '2026-03-01T00:00:00.000Z'
 
 const ME = 'me@example.com'
 
@@ -42,12 +38,7 @@ afterEach(async () => {
   await b.delete()
 })
 
-const piece = (id: string, extra: Partial<Piece> = {}): Piece => ({
-  id,
-  createdAt: T1,
-  updatedAt: T1,
-  ...extra,
-})
+const piece = pieceRow
 
 /** Every row on a device, table by table. */
 async function rowsOf(db: GlazetteDB) {

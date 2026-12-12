@@ -10,11 +10,14 @@ import userEvent from '@testing-library/user-event'
 import { SAVE_ERROR } from '../components/useToast'
 import { fromDateInput } from '../db/dates'
 import { db } from '../db/db'
-import { addStageEntry, createPiece, ensureDefaults } from '../db/ops'
+import { addStageEntry, createPiece } from '../db/ops'
 import type { PhotoSwap } from '../db/stepEdits'
 import type { Stage, StageEntry } from '../db/types'
 import { type ProcessedImage, processImage } from '../photos/process'
 import { setSinkForTests } from '../telemetry/telemetry'
+import { resetAppDb } from '../test/appDb'
+import { recordEvents } from '../test/events'
+import { processedPhoto } from '../test/photos'
 import { StepSheet } from './StepSheet'
 
 // Stored blobs don't survive fake-indexeddb as real Blobs, so expose which photo each image shows.
@@ -29,54 +32,31 @@ vi.mock('../photos/process', async (importOriginal) => ({
   processImage: vi.fn(),
 }))
 
-const picked: ProcessedImage = {
-  blob: new Blob(['new'], { type: 'image/jpeg' }),
-  thumb: new Blob(['tnew'], { type: 'image/jpeg' }),
+const picked = processedPhoto('new', {
   width: 10,
   height: 10,
-  hash: 'hash-new',
   takenAt: '2026-11-04T10:00:00.000Z',
-}
+})
 
-function photo(tag: string): ProcessedImage {
-  return {
-    blob: new Blob([tag], { type: 'image/jpeg' }),
-    thumb: new Blob([`t${tag}`], { type: 'image/jpeg' }),
-    hash: `hash-${tag}`,
+const photo = (tag: string): ProcessedImage =>
+  processedPhoto(tag, {
     width: 10,
     height: 10,
     takenAt: '2026-10-21T12:00:00.000Z',
-  }
-}
+  })
 
 const STORED_DATE = fromDateInput('2026-10-21') as string
 
 beforeEach(async () => {
-  await db.delete()
-  await db.open()
-  await ensureDefaults()
+  await resetAppDb()
   vi.mocked(processImage).mockReset()
   vi.mocked(processImage).mockResolvedValue(picked)
-  URL.createObjectURL = vi.fn(() => `blob:${crypto.randomUUID()}`)
-  URL.revokeObjectURL = vi.fn()
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
   setSinkForTests(undefined)
 })
-
-function captureEvents() {
-  const events: Array<[string, Record<string, unknown>]> = []
-  setSinkForTests({
-    capture: (n, p) => events.push([n, p]),
-    identify: () => {},
-    reset: () => {},
-    register: () => {},
-    captureException: () => {},
-  })
-  return events
-}
 
 async function step(
   stage: Stage,
@@ -340,7 +320,7 @@ async function glazedStep(): Promise<StageEntry> {
 
 test('saving only a note leaves the glazes alone, even ones that changed meanwhile', async () => {
   const entry = await glazedStep()
-  const events = captureEvents()
+  const events = recordEvents()
   const { dialog, onClose } = renderSheet(entry)
   await within(dialog).findByDisplayValue('Celadon')
   // Another device changes the layer after the sheet opened.
@@ -360,7 +340,7 @@ test('saving only a note leaves the glazes alone, even ones that changed meanwhi
 
 test('changing glazes in the step sheet reports piece_edited glazes', async () => {
   const entry = await glazedStep()
-  const events = captureEvents()
+  const events = recordEvents()
   const { dialog, onClose } = renderSheet(entry)
   await userEvent.click(
     await within(dialog).findByRole('button', { name: '+ add another glaze' }),
@@ -377,7 +357,7 @@ test('changing glazes in the step sheet reports piece_edited glazes', async () =
 })
 
 test('Save reports piece_edited step', async () => {
-  const events = captureEvents()
+  const events = recordEvents()
   const entry = await step('bisqued')
   const { dialog, onClose } = renderSheet(entry)
   await userEvent.type(

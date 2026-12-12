@@ -1,5 +1,6 @@
 import { GlazetteDB } from '../db/db'
 import type { Combo, Glaze, Photo, StageEntry } from '../db/types'
+import { photoRow, T1, T2 } from '../test/rows'
 import {
   type DroppedPhoto,
   holdDropped,
@@ -19,18 +20,8 @@ afterEach(async () => {
   await db.delete()
 })
 
-const T1 = '2026-01-01T00:00:00.000Z'
-const T2 = '2026-02-01T00:00:00.000Z'
-
-const photo = (id: string, extra: Partial<Photo> = {}): Photo => ({
-  id,
-  hash: 'a'.repeat(64),
-  width: 1,
-  height: 1,
-  takenAt: T1,
-  updatedAt: T2,
-  ...extra,
-})
+const photo = (id: string, extra: Partial<Photo> = {}): Photo =>
+  photoRow(id, 'a'.repeat(64), { updatedAt: T2, ...extra })
 
 const step = (id: string, extra: Partial<StageEntry> = {}): StageEntry => ({
   id,
