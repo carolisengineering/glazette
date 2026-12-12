@@ -6,7 +6,8 @@ import {
 import { comboId } from '../db/combos'
 import { GlazetteDB } from '../db/db'
 import { DEFAULT_GLAZE_COLOR } from '../db/seed'
-import type { Glaze, Photo, Piece, StageEntry } from '../db/types'
+import type { Glaze, Photo, StageEntry } from '../db/types'
+import { glazeRow, pieceRow, T1, T2, T3 } from '../test/rows'
 import {
   applyRecords,
   changedAt,
@@ -29,28 +30,9 @@ afterEach(async () => {
   await db.delete()
 })
 
-const T1 = '2026-01-01T00:00:00.000Z'
-const T2 = '2026-02-01T00:00:00.000Z'
-const T3 = '2026-03-01T00:00:00.000Z'
-
-const piece = (id: string, extra: Partial<Piece> = {}): Piece => ({
-  id,
-  createdAt: T1,
-  updatedAt: T1,
-  ...extra,
-})
-
-const glaze = (
-  id: string,
-  name: string,
-  extra: Partial<Glaze> = {},
-): Glaze => ({
-  id,
-  name,
-  color: '#112233',
-  updatedAt: T1,
-  ...extra,
-})
+const piece = pieceRow
+const glaze = (id: string, name: string, extra: Partial<Glaze> = {}): Glaze =>
+  glazeRow(id, name, { color: '#112233', updatedAt: T1, ...extra })
 
 const pieceRecord = (
   id: string,
