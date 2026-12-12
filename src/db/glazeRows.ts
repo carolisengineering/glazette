@@ -1,20 +1,45 @@
-import { db } from '../db/db'
-import { layerDetails } from '../db/layerDetails'
-import type { addStageEntry } from '../db/ops'
-import { upsertGlaze } from '../db/ops'
-import { notDeleted, type PlanLayerView } from '../db/queries'
-import { DEFAULT_GLAZE_COLOR } from '../db/seed'
-import { type GlazeRow, isBlankRow, newGlazeRow } from './GlazeRows'
+import { db } from './db'
+import { layerDetails } from './layerDetails'
+import { type GlazeInput, upsertGlaze } from './ops'
+import { notDeleted, type PlanLayerView } from './queries'
+import { DEFAULT_GLAZE_COLOR } from './seed'
+import type { GlazeApplication } from './types'
+
+export interface GlazeRow {
+  /** Stable React key; not saved. */
+  key: string
+  glazeId?: string
+  name: string
+  dips?: number
+  method?: GlazeApplication['method']
+  note?: string
+}
+
+/** A row with no glaze picked and no name typed. */
+export const isBlankRow = (row: GlazeRow): boolean =>
+  !row.glazeId && !row.name.trim()
+
+/** Whether every row is blank, so a plan can replace them without losing anything. */
+export const rowsAreBlank = (rows: GlazeRow[]): boolean =>
+  rows.every(isBlankRow)
+
+export const newGlazeRow = (): GlazeRow => ({
+  key: crypto.randomUUID(),
+  name: '',
+})
 
 /**
  * Match each row to a library glaze (by id, then name ignoring case) or create
  * it once. Blank rows are skipped, but a row that already points at a glaze is
  * kept even without a name: its library glaze may not have synced yet.
  */
-export async function resolveGlazes(rows: GlazeRow[], cone: string) {
+export async function resolveGlazeRows(
+  rows: GlazeRow[],
+  cone: string,
+): Promise<GlazeInput> {
   const live = (await db.glazes.toArray()).filter(notDeleted)
   const byName = new Map(live.map((g) => [g.name.trim().toLowerCase(), g.id]))
-  const out: Parameters<typeof addStageEntry>[0]['glazes'] = []
+  const out: GlazeInput = []
   for (const row of rows) {
     if (isBlankRow(row)) continue
     const name = row.name.trim()
@@ -38,7 +63,7 @@ export async function resolveGlazes(rows: GlazeRow[], cone: string) {
 }
 
 /**
- * The inverse of `resolveGlazes`: a step's live layers as editable rows. A
+ * The inverse of `resolveGlazeRows`: a step's live layers as editable rows. A
  * layer whose library glaze isn't here yet keeps its glazeId with a blank name.
  */
 export async function loadGlazeRows(entryId: string): Promise<GlazeRow[]> {

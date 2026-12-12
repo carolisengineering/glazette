@@ -7,6 +7,14 @@ import { usePhotoUrl } from '../components/usePhotoUrl'
 import { SAVE_ERROR, useToast } from '../components/useToast'
 import { fromDateInput } from '../db/dates'
 import { db } from '../db/db'
+import {
+  type GlazeRow,
+  isBlankRow,
+  isPlanRow,
+  newGlazeRow,
+  resolveGlazeRows,
+  rowsFromPlan,
+} from '../db/glazeRows'
 import { addStageEntry, defaultNoteFor } from '../db/ops'
 import { usePiecesQuery } from '../db/queries'
 import {
@@ -18,10 +26,9 @@ import {
 } from '../db/stage'
 import type { Stage } from '../db/types'
 import type { ProcessedImage } from '../photos/process'
-import { type GlazeRow, GlazeRows, isBlankRow, newGlazeRow } from './GlazeRows'
+import { GlazeRows } from './GlazeRows'
 import { NoPhoto } from './NoPhoto'
 import type { ExitTarget } from './Review'
-import { isPlanRow, resolveGlazes, rowsFromPlan } from './resolveGlazes'
 import { StagePicker } from './StagePicker'
 
 interface Props {
@@ -139,7 +146,7 @@ export function StageStrip({ pieceId, photo, exit, onChangePiece }: Props) {
         ],
         async () => {
           const glazes = showGlazes
-            ? await resolveGlazes(rows, settings?.defaultCone ?? '6')
+            ? await resolveGlazeRows(rows, settings?.defaultCone ?? '6')
             : undefined
           await addStageEntry({
             pieceId,

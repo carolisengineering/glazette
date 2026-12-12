@@ -1,10 +1,15 @@
 import { useId, useRef, useState } from 'react'
-import { type GlazeRow, GlazeRows, newGlazeRow } from '../capture/GlazeRows'
-import { resolveGlazes, rowsFromPlan } from '../capture/resolveGlazes'
+import { GlazeRows } from '../capture/GlazeRows'
 import { useModal } from '../components/useModal'
 import { SAVE_ERROR, useToast } from '../components/useToast'
 import { db } from '../db/db'
 import { setGlazePlan } from '../db/glazePlan'
+import {
+  type GlazeRow,
+  newGlazeRow,
+  resolveGlazeRows,
+  rowsFromPlan,
+} from '../db/glazeRows'
 import type { PlanLayerView } from '../db/queries'
 import type { Piece } from '../db/types'
 import { track } from '../telemetry/telemetry'
@@ -39,7 +44,7 @@ export function PlanSheet({ piece, planLayers, onClose }: Props) {
           const current = await db.pieces.get(piece.id)
           if (!current || current.deletedAt) return false
           const cone = (await db.settings.get('app'))?.defaultCone ?? '6'
-          return setGlazePlan(piece.id, await resolveGlazes(rows, cone))
+          return setGlazePlan(piece.id, await resolveGlazeRows(rows, cone))
         },
       )
       if (changed) track('piece_edited', { part: 'plan' })

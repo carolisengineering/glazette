@@ -1,8 +1,12 @@
 import Dexie from 'dexie'
 import { useEffect, useMemo, useState } from 'react'
-import { type GlazeRow, isBlankRow } from '../capture/GlazeRows'
-import { loadGlazeRows, resolveGlazes } from '../capture/resolveGlazes'
 import { db } from '../db/db'
+import {
+  type GlazeRow,
+  isBlankRow,
+  loadGlazeRows,
+  resolveGlazeRows,
+} from '../db/glazeRows'
 import { setStepGlazes } from '../db/stepEdits'
 
 /** What a row saves as, ignoring its key, blank rows and spacing. */
@@ -71,5 +75,5 @@ export async function saveGlazeRows(
     throw new Error('saveGlazeRows must run inside a transaction')
   }
   const cone = (await db.settings.get('app'))?.defaultCone ?? '6'
-  return setStepGlazes(stepId, await resolveGlazes(rows, cone))
+  return setStepGlazes(stepId, await resolveGlazeRows(rows, cone))
 }

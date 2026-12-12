@@ -4,9 +4,10 @@ import { useRef, useState } from 'react'
 import { useModal } from '../components/useModal'
 import { comboId } from '../db/combos'
 import { db } from '../db/db'
+import { type GlazeRow, isBlankRow, rowsAreBlank } from '../db/glazeRows'
 import { resetAppDb } from '../test/appDb'
 import { realBlobs } from '../test/realBlobs'
-import { type GlazeRow, GlazeRows, isBlankRow, rowsAreBlank } from './GlazeRows'
+import { GlazeRows } from './GlazeRows'
 
 beforeEach(async () => {
   await resetAppDb({ defaults: false })

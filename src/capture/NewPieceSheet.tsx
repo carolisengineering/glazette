@@ -12,6 +12,7 @@ import {
 import { usePhotoUrl } from '../components/usePhotoUrl'
 import { SAVE_ERROR, useToast } from '../components/useToast'
 import { db } from '../db/db'
+import { type GlazeRow, newGlazeRow, resolveGlazeRows } from '../db/glazeRows'
 import {
   addGlazesToPiece,
   createPiece,
@@ -23,9 +24,8 @@ import { STAGE_LABEL } from '../db/stage'
 import type { Stage } from '../db/types'
 import type { ProcessedImage } from '../photos/process'
 import { track } from '../telemetry/telemetry'
-import { type GlazeRow, GlazeRows, newGlazeRow } from './GlazeRows'
+import { GlazeRows } from './GlazeRows'
 import { NoPhoto } from './NoPhoto'
-import { resolveGlazes } from './resolveGlazes'
 import { StagePicker } from './StagePicker'
 
 interface Props {
@@ -138,7 +138,7 @@ export function NewPieceSheet({
         ],
         async () => {
           const glazes = showGlazes
-            ? await resolveGlazes(rows, settings?.defaultCone ?? '6')
+            ? await resolveGlazeRows(rows, settings?.defaultCone ?? '6')
             : []
           if (pieceId) {
             const patch: Parameters<typeof updatePiece>[1] = {}

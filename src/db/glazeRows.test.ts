@@ -1,7 +1,7 @@
-import { db } from '../db/db'
-import { setStepGlazes } from '../db/stepEdits'
 import { resetAppDb } from '../test/appDb'
-import { loadGlazeRows, resolveGlazes, rowsFromPlan } from './resolveGlazes'
+import { db } from './db'
+import { loadGlazeRows, resolveGlazeRows, rowsFromPlan } from './glazeRows'
+import { setStepGlazes } from './stepEdits'
 
 beforeEach(async () => {
   await resetAppDb({ defaults: false })
@@ -78,7 +78,7 @@ test('a layer whose library glaze has not synced yet survives load, resolve and 
   const before = await db.glazeApps.toArray()
   const rows = await loadGlazeRows('e1')
   expect(rows[1]).toMatchObject({ glazeId: 'gMissing', name: '' })
-  const glazes = await resolveGlazes(rows, '6')
+  const glazes = await resolveGlazeRows(rows, '6')
   expect(glazes.map((g) => g.glazeId)).toEqual(['gA', 'gMissing', 'gA'])
   expect(await setStepGlazes('e1', glazes)).toBe(false)
   expect(await db.glazeApps.toArray()).toEqual(before)
@@ -115,7 +115,7 @@ test('rowsFromPlan makes editable rows with stable keys', () => {
 })
 
 test('rows from a plan with an unsynced glaze resolve back to the same glazeId', async () => {
-  const out = await resolveGlazes(
+  const out = await resolveGlazeRows(
     rowsFromPlan([{ glazeId: 'gone', name: '', color: '#000000' }]),
     '6',
   )
