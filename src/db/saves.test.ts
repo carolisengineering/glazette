@@ -6,7 +6,7 @@ import { comboId } from './combos'
 import { db } from './db'
 import * as glazePlan from './glazePlan'
 import * as ops from './ops'
-import { addStageEntry, createPiece, softDelete } from './ops'
+import { addStageEntry, createPiece, softDelete, toIsoDate } from './ops'
 import {
   finishNewPiece,
   logStage,
@@ -156,6 +156,16 @@ test('saveStepEdit saves the note and date, swaps the photo, and replaces the la
   expect(live).toEqual([tenmoku?.id])
   expect(result.glazesChanged).toBe(true)
   expect(result.swap).toBeDefined()
+})
+
+test('saveStepEdit stores the given date', async () => {
+  const { entryId } = await seedGlazedStep()
+  const before = (await db.entries.get(entryId))?.date
+  const date = '2026-03-04'
+  await saveStepEdit({ entryId, note: '', date })
+  const stored = (await db.entries.get(entryId))?.date
+  expect(stored).toBe(toIsoDate(date))
+  expect(stored).not.toBe(before)
 })
 
 test('saveStepEdit without glazes leaves the layers untouched', async () => {
@@ -359,6 +369,25 @@ test('finishNewPiece that fails leaves no piece, no new clay and no new glaze', 
   expect(await db.pieces.count()).toBe(pieceCount)
   expect(await db.clays.count()).toBe(clayCount)
   expect(await db.glazes.count()).toBe(glazeCount)
+})
+
+test('finishNewPiece on an existing piece: a failed save leaves no new clay or glaze', async () => {
+  const pieceId = await createPiece({ name: 'Mug', stage: 'glazed' })
+  const pieceBefore = await db.pieces.get(pieceId)
+  const clayCount = await db.clays.count()
+  const glazeCount = await db.glazes.count()
+  vi.spyOn(ops, 'addGlazesToPiece').mockRejectedValueOnce(new Error('quota'))
+  await expect(
+    finishNewPiece({
+      pieceId,
+      stage: 'glazed',
+      clay: { newName: 'Porcelain' },
+      glazeRows: [{ key: '1', name: 'Tenmoku' }],
+    }),
+  ).rejects.toThrow('quota')
+  expect(await db.clays.count()).toBe(clayCount)
+  expect(await db.glazes.count()).toBe(glazeCount)
+  expect(await db.pieces.get(pieceId)).toEqual(pieceBefore)
 })
 
 const swatch = () => ({ ...processedPhoto('crop'), color: '#aabbcc' })

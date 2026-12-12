@@ -446,6 +446,29 @@ test('Edit with an empty "+ Other" keeps the current clay', async () => {
   expect((await db.pieces.get(id))?.clayId).toBe(clayId)
 })
 
+test('Edit with a typed "+ Other" clay creates it and points the piece at it', async () => {
+  const clayId = newId()
+  await db.clays.add({ id: clayId, name: 'Porcelain' })
+  const id = await createPiece({ name: 'Mug', clayId })
+  renderRoute(`/piece/${id}`)
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+  const dialog = screen.getByRole('dialog', { name: 'Edit piece' })
+  await userEvent.click(within(dialog).getByRole('button', { name: '+ Other' }))
+  await userEvent.type(
+    within(dialog).getByRole('textbox', { name: 'Clay name' }),
+    'Raku body',
+  )
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+  )
+  const created = (await db.clays.toArray()).filter(
+    (c) => c.name === 'Raku body',
+  )
+  expect(created).toHaveLength(1)
+  expect((await db.pieces.get(id))?.clayId).toBe(created[0].id)
+})
+
 test('the before/after hero uses the newest photo on each side, skipping photo-less entries', async () => {
   const id = await createPiece({ name: 'Mug' })
   await addStageEntry({
