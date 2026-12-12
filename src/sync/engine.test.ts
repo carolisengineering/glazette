@@ -246,6 +246,25 @@ describe('unusable records', () => {
     )
   })
 
+  test("a throwing unusable report doesn't change the sync outcome", async () => {
+    const captured: unknown[] = []
+    setSinkForTests({
+      capture: () => {},
+      identify: () => {},
+      reset: () => {},
+      register: () => {},
+      captureException: (e) => captured.push(e),
+    })
+    const boom = new Error('report failed')
+
+    expect(
+      await syncOnce(a, server, ME, () => {
+        throw boom
+      }),
+    ).toBe('done')
+    expect(captured).toEqual([boom])
+  })
+
   test('a sync with nothing unusable reports 0 and warns nothing', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     await a.pieces.add(piece('p1'))

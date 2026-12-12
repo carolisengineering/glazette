@@ -70,13 +70,23 @@ export async function syncOnce(
     captureError(error)
     return 'error'
   } finally {
-    if (unusable.count > 0) {
-      const kinds = [...unusable.kinds].sort().join(', ')
-      console.warn(
-        `Skipped ${unusable.count} synced records this version can't use (${kinds}).`,
-      )
+    // A failure in the report can't change the outcome, and the warning and
+    // the callback don't skip each other.
+    try {
+      if (unusable.count > 0) {
+        const kinds = [...unusable.kinds].sort().join(', ')
+        console.warn(
+          `Skipped ${unusable.count} synced records this version can't use (${kinds}).`,
+        )
+      }
+    } catch (error) {
+      captureError(error)
     }
-    onUnusable?.(unusable.count)
+    try {
+      onUnusable?.(unusable.count)
+    } catch (error) {
+      captureError(error)
+    }
   }
 }
 
