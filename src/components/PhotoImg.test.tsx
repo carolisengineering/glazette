@@ -1,13 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { db } from '../db/db'
 import { quietly } from '../sync/track'
+import { resetAppDb } from '../test/appDb'
 import { PhotoImg } from './PhotoImg'
 
 beforeEach(async () => {
-  await db.delete()
-  await db.open()
-  URL.createObjectURL = vi.fn(() => `blob:${crypto.randomUUID()}`)
-  URL.revokeObjectURL = vi.fn()
+  await resetAppDb({ defaults: false })
 })
 
 afterEach(() => {

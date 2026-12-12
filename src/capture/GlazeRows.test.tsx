@@ -4,12 +4,12 @@ import { useRef, useState } from 'react'
 import { useModal } from '../components/useModal'
 import { comboId } from '../db/combos'
 import { db } from '../db/db'
+import { resetAppDb } from '../test/appDb'
 import { realBlobs } from '../test/realBlobs'
 import { type GlazeRow, GlazeRows, isBlankRow, rowsAreBlank } from './GlazeRows'
 
 beforeEach(async () => {
-  await db.delete()
-  await db.open()
+  await resetAppDb({ defaults: false })
 })
 
 const rows = (...names: string[]): GlazeRow[] =>

@@ -1,4 +1,6 @@
 import type { ProcessedImage } from '../photos/process'
+import { resetAppDb } from '../test/appDb'
+import { processedPhoto } from '../test/photos'
 import { db } from './db'
 import {
   addPhotoToStep,
@@ -11,8 +13,7 @@ import type { GlazeApplication, Piece, StageEntry } from './types'
 const T1 = '2026-01-01T00:00:00.000Z'
 
 beforeEach(async () => {
-  await db.delete()
-  await db.open()
+  await resetAppDb({ defaults: false })
 })
 
 async function seed(stage: StageEntry['stage'], glazeIds: string[]) {
@@ -87,14 +88,13 @@ test('throws for a step that is not Glazed', async () => {
   )
 })
 
-const photo = (hash: string): ProcessedImage => ({
-  blob: new Blob(['full']),
-  thumb: new Blob(['thumb']),
-  hash,
-  width: 10,
-  height: 20,
-  takenAt: '2026-10-31T09:00:00.000Z',
-})
+const photo = (hash: string): ProcessedImage =>
+  processedPhoto(hash, {
+    hash,
+    width: 10,
+    height: 20,
+    takenAt: '2026-10-31T09:00:00.000Z',
+  })
 
 const D1 = '2026-03-01T00:00:00.000Z'
 

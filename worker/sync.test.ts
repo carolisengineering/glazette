@@ -9,8 +9,7 @@ import {
 } from '../shared/syncProtocol'
 import { createApp } from './app'
 import type { Env } from './env'
-import { createSession } from './sessions'
-import { makeTestEnv } from './test/harness'
+import { addUser, makeTestEnv, sessionCookie } from './test/harness'
 
 const ORIGIN = 'http://localhost'
 const T1 = '2026-11-07T10:00:00.000Z'
@@ -24,22 +23,12 @@ let cookie1: string
 let token1: string
 let cookie2: string
 
-async function addUser(id: string, email: string) {
-  await env.DB.prepare(
-    'INSERT INTO users (id, email, created_at) VALUES (?, ?, ?)',
-  )
-    .bind(id, email, Date.now())
-    .run()
-  const token = await createSession(env.DB, id, Date.now())
-  return token
-}
-
 beforeEach(async () => {
   ;({ env, dispose } = await makeTestEnv())
   app = createApp()
-  token1 = await addUser('user-1', 'one@example.com')
-  cookie1 = `__Host-session_token=${token1}`
-  cookie2 = `__Host-session_token=${await addUser('user-2', 'two@example.com')}`
+  token1 = await addUser(env, 'user-1', 'one@example.com')
+  cookie1 = sessionCookie(token1)
+  cookie2 = sessionCookie(await addUser(env, 'user-2', 'two@example.com'))
 })
 
 afterEach(async () => {

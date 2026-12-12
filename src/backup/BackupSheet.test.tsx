@@ -1,8 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { db } from '../db/db'
-import { ensureDefaults } from '../db/ops'
 import { setSinkForTests } from '../telemetry/telemetry'
+import { resetAppDb } from '../test/appDb'
 import { renderRoute } from '../test/renderRoute'
 import { BackupSheet } from './BackupSheet'
 import { exportZip } from './export'
@@ -25,9 +25,7 @@ beforeEach(async () => {
     .mockResolvedValue(new Blob(['x']))
   vi.mocked(importZip).mockReset()
   vi.mocked(saveFile).mockReset()
-  await db.delete()
-  await db.open()
-  await ensureDefaults()
+  await resetAppDb()
 })
 
 const lastBackup = async () => (await db.settings.get('app'))?.lastBackupAt

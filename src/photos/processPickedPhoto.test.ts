@@ -1,4 +1,5 @@
 import { setSinkForTests } from '../telemetry/telemetry'
+import { recordEvents } from '../test/events'
 import {
   type ProcessedImage,
   processImage,
@@ -20,18 +21,6 @@ const done: ProcessedImage = {
   takenAt: '2026-11-04T10:00:00.000Z',
 }
 
-function captureEvents() {
-  const events: Array<[string, Record<string, unknown>]> = []
-  setSinkForTests({
-    capture: (n, p) => events.push([n, p]),
-    identify: () => {},
-    reset: () => {},
-    register: () => {},
-    captureException: () => {},
-  })
-  return events
-}
-
 const file = (bytes: number) =>
   new File([new Uint8Array(bytes)], 'pot.jpg', { type: 'image/jpeg' })
 
@@ -42,7 +31,7 @@ afterEach(() => {
 
 test('returns the processed photo and reports its size and time', async () => {
   vi.mocked(processImage).mockResolvedValue(done)
-  const events = captureEvents()
+  const events = recordEvents()
   expect(await processPickedPhoto(file(1_400_000))).toBe(done)
   expect(events).toEqual([
     ['photo_processed', { ms: expect.any(Number), megabytes: 1.4 }],
@@ -50,7 +39,7 @@ test('returns the processed photo and reports its size and time', async () => {
 })
 
 test('a failure rejects with a message to show, and reports nothing', async () => {
-  const events = captureEvents()
+  const events = recordEvents()
   vi.mocked(processImage).mockRejectedValue(new UnsupportedImageError())
   await expect(processPickedPhoto(file(10))).rejects.toThrow(
     "This photo format isn't supported",

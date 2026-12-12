@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, test } from 'vitest'
+import { resetAppDb } from '../test/appDb'
 import { db } from './db'
 import { planMatches, setGlazePlan } from './glazePlan'
 import { createPiece, softDelete } from './ops'
 import { putBackPiece } from './putBack'
 
 beforeEach(async () => {
-  await db.delete()
-  await db.open()
+  await resetAppDb({ defaults: false })
 })
 
 async function pieceOf(id: string) {

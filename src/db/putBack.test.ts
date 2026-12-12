@@ -1,3 +1,4 @@
+import { resetAppDb } from '../test/appDb'
 import { photoRow, T1, T2 } from '../test/rows'
 import { db } from './db'
 import { putBackPhoto, putBackPiece } from './putBack'
@@ -6,8 +7,7 @@ import type { Photo, Piece, StageEntry } from './types'
 const HASH = 'a'.repeat(64)
 
 beforeEach(async () => {
-  await db.delete()
-  await db.open()
+  await resetAppDb({ defaults: false })
 })
 
 const piece = (id: string, extra: Partial<Piece> = {}): Piece => ({

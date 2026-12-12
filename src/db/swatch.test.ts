@@ -1,11 +1,11 @@
 import type { SwatchImage } from '../photos/swatchImage'
+import { resetAppDb } from '../test/appDb'
 import { saveCombo } from './combos'
 import { db } from './db'
 import { deleteGlaze, liveSwatchIds, releaseSwatch, saveGlaze } from './swatch'
 
 beforeEach(async () => {
-  await db.delete()
-  await db.open()
+  await resetAppDb({ defaults: false })
 })
 
 const swatch = (hash: string): SwatchImage => ({

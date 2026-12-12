@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { comboId } from '../db/combos'
 import { db } from '../db/db'
@@ -242,9 +242,7 @@ test('Back after saving does not return to the capture screen', async () => {
   await waitFor(() =>
     expect(router.state.location.pathname).toBe(`/piece/${id}`),
   )
-  act(() => router.history.back())
-  await new Promise((r) => setTimeout(r, 50))
-  expect(router.state.location.pathname).not.toBe('/capture')
+  expect(router.history.canGoBack()).toBe(false)
 })
 
 test('a failed save leaves no new glazes behind', async () => {

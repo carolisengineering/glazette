@@ -5,7 +5,7 @@ import { addStageEntry, createPiece, markLost, softDelete } from '../db/ops'
 import { type ProcessedImage, processImage } from '../photos/process'
 import { setSinkForTests } from '../telemetry/telemetry'
 import { resetAppDb } from '../test/appDb'
-import { recordEvents } from '../test/events'
+import { eventsNamed, recordEvents } from '../test/events'
 import { processedPhoto } from '../test/photos'
 import { renderRoute } from '../test/renderRoute'
 import { seedGlaze } from '../test/seed'
@@ -955,11 +955,12 @@ test('piece_opened is not sent when the hero photo shows after 10 seconds', asyn
 test('piece_opened is not sent when the hero photo never loads', async () => {
   const events = recordEvents()
   const id = await createPiece({ name: 'Stuck', photo: photo('x') })
-  renderRoute(`/piece/${id}`)
+  const router = renderRoute(`/piece/${id}`)
   await screen.findByRole('heading', { name: 'Stuck' })
-  vi.useFakeTimers({ toFake: ['performance'] })
-  vi.advanceTimersByTime(15_000)
-  expect(events.filter(([n]) => n === 'piece_opened')).toEqual([])
+  // The photo is on screen but never reports itself shown; then the piece is left.
+  await waitFor(() => expect(shown.length).toBeGreaterThan(0))
+  await act(() => router.navigate({ to: '/' }))
+  expect(eventsNamed(events, 'piece_opened')).toEqual([])
 })
 
 /** The screen's own photo input, outside any sheet. */

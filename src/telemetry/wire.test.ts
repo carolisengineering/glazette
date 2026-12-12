@@ -2,6 +2,7 @@ import { createMemoryHistory } from '@tanstack/react-router'
 import { useAccount } from '../account/useAccount'
 import { db } from '../db/db'
 import { createAppRouter } from '../router'
+import { resetAppDb } from '../test/appDb'
 import { setSinkForTests, type TelemetrySink } from './telemetry'
 import { screenFor, startTelemetry, stopTelemetryForTests } from './wire'
 
@@ -43,8 +44,7 @@ const captures = (name: string) =>
   calls.filter((c) => c[0] === 'capture' && c[1] === name)
 
 beforeEach(async () => {
-  await db.delete()
-  await db.open()
+  await resetAppDb({ defaults: false })
   localStorage.clear()
   sessionStorage.removeItem('glazette:update-reload')
   useAccount.setState(SIGNED_OUT)

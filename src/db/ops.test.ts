@@ -1,5 +1,8 @@
 import type { ProcessedImage } from '../photos/process'
-import { setSinkForTests, type TelemetrySink } from '../telemetry/telemetry'
+import { setSinkForTests } from '../telemetry/telemetry'
+import { resetAppDb } from '../test/appDb'
+import { recordEvents } from '../test/events'
+import { processedPhoto } from '../test/photos'
 import { db, UNDELETE_PHOTO } from './db'
 import {
   addGlazesToPiece,
@@ -15,31 +18,18 @@ import {
   updatePiece,
   upsertClay,
 } from './ops'
+import { buildPieceViews } from './queries'
 import { currentStage, STAGES } from './stage'
 import type { Settings } from './types'
 
 beforeEach(async () => {
-  await db.delete()
-  await db.open()
+  await resetAppDb({ defaults: false })
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
   setSinkForTests(undefined)
 })
-
-function captureEvents() {
-  const events: Array<[string, Record<string, unknown>]> = []
-  const sink: TelemetrySink = {
-    capture: (n, p) => events.push([n, p]),
-    identify: () => {},
-    reset: () => {},
-    register: () => {},
-    captureException: () => {},
-  }
-  setSinkForTests(sink)
-  return events
-}
 
 const settings: Settings = {
   id: 'app',
@@ -112,14 +102,13 @@ test('addStageEntry rolls back the entry when the glazeApps write throws', async
   expect(await db.entries.count()).toBe(before)
 })
 
-const photo = (hash: string): ProcessedImage => ({
-  blob: new Blob(['full']),
-  thumb: new Blob(['thumb']),
-  hash,
-  width: 10,
-  height: 20,
-  takenAt: '2026-10-31T09:00:00.000Z',
-})
+const photo = (hash: string): ProcessedImage =>
+  processedPhoto(hash, {
+    hash,
+    width: 10,
+    height: 20,
+    takenAt: '2026-10-31T09:00:00.000Z',
+  })
 
 test('createPiece with a photo stores it, links photoId and dates from takenAt', async () => {
   const id = await createPiece({ photo: photo('h1') })
@@ -170,9 +159,10 @@ test('addStageEntry rejects a soft-deleted piece and writes nothing', async () =
 })
 
 test('the generic soft delete takes no glazes: deleteGlaze also releases the swatch', () => {
-  // @ts-expect-error A glaze is deleted with deleteGlaze.
-  const deleteAGlaze = () => softDelete('glazes', 'g1')
-  expect(deleteAGlaze).toBeTypeOf('function')
+  // Checked by `pnpm typecheck`, not at run time.
+  expectTypeOf(softDelete)
+    .parameter(0)
+    .toEqualTypeOf<'pieces' | 'entries' | 'clays'>()
 })
 
 test('dates are stored as full ISO timestamps so a date-only value orders correctly', async () => {
@@ -303,10 +293,19 @@ test('upsertClay rejects a blank name', async () => {
 })
 
 test('softDelete sets deletedAt and filtered queries exclude it', async () => {
+  const kept = await createPiece({})
   const id = await createPiece({})
   await softDelete('pieces', id)
   expect((await db.pieces.get(id))?.deletedAt).toBeTruthy()
-  expect(await db.pieces.filter((p) => !p.deletedAt).toArray()).toHaveLength(0)
+  // The shelf's own join, so the test fails if it stops dropping deleted pieces.
+  const views = buildPieceViews(
+    await db.pieces.toArray(),
+    await db.entries.toArray(),
+    await db.glazeApps.toArray(),
+    await db.glazes.toArray(),
+    await db.clays.toArray(),
+  )
+  expect(views.map((v) => v.piece.id)).toEqual([kept])
 })
 
 test('upsertClay("white STONEWARE") returns the existing id', async () => {
@@ -596,7 +595,7 @@ test('updatePiece on a missing piece resolves and creates nothing', async () => 
 })
 
 test('createPiece reports piece_logged', async () => {
-  const events = captureEvents()
+  const events = recordEvents()
   await createPiece({ photo: photo('t1') })
   expect(events).toHaveLength(1)
   expect(events[0][0]).toBe('piece_logged')
@@ -606,7 +605,7 @@ test('createPiece reports piece_logged', async () => {
 
 test('createPiece with report: false sends no piece_logged', async () => {
   await db.glazes.add({ id: 'g1', name: 'Oatmeal', color: '#D8C7A6' })
-  const events = captureEvents()
+  const events = recordEvents()
   await createPiece({ photo: photo('t2'), report: false })
   await createPiece({
     stage: 'glazed',
@@ -618,7 +617,7 @@ test('createPiece with report: false sends no piece_logged', async () => {
 
 test('addStageEntry reports stage_added', async () => {
   const id = await createPiece({})
-  const events = captureEvents()
+  const events = recordEvents()
   await addStageEntry({ pieceId: id, stage: 'trimmed' })
   expect(events).toHaveLength(1)
   expect(events[0][0]).toBe('stage_added')
@@ -630,7 +629,7 @@ test('addGlazesToPiece reports glazes_added only when it adds', async () => {
   await db.glazes.add({ id: 'g1', name: 'Oatmeal', color: '#D8C7A6' })
   const noGlazed = await createPiece({})
   const glazed = await createPiece({ stage: 'glazed' })
-  const events = captureEvents()
+  const events = recordEvents()
   await addGlazesToPiece(glazed, [])
   await addGlazesToPiece(noGlazed, [{ glazeId: 'g1' }])
   expect(events).toEqual([])
@@ -640,7 +639,7 @@ test('addGlazesToPiece reports glazes_added only when it adds', async () => {
 
 test('createPiece reports glazes_added when it writes glaze rows', async () => {
   await db.glazes.add({ id: 'g1', name: 'Oatmeal', color: '#D8C7A6' })
-  const events = captureEvents()
+  const events = recordEvents()
   await createPiece({ stage: 'glazed', glazes: [{ glazeId: 'g1' }] })
   expect(events.map(([n]) => n)).toEqual(['glazes_added', 'piece_logged'])
   expect(events[0][1]).toEqual({ layers: 1 })
@@ -649,7 +648,7 @@ test('createPiece reports glazes_added when it writes glaze rows', async () => {
 test('addStageEntry reports glazes_added when it writes glaze rows', async () => {
   await db.glazes.add({ id: 'g1', name: 'Oatmeal', color: '#D8C7A6' })
   const id = await createPiece({})
-  const events = captureEvents()
+  const events = recordEvents()
   await addStageEntry({
     pieceId: id,
     stage: 'glazed',
@@ -662,7 +661,7 @@ test('addStageEntry reports glazes_added when it writes glaze rows', async () =>
 test('nested in an outer transaction, ops report only after it commits', async () => {
   await db.glazes.add({ id: 'g1', name: 'Oatmeal', color: '#D8C7A6' })
   const id = await createPiece({})
-  const events = captureEvents()
+  const events = recordEvents()
   await db.transaction(
     'rw',
     db.pieces,
@@ -685,7 +684,7 @@ test('nested in an outer transaction, ops report only after it commits', async (
 
 test('nested in an outer transaction that aborts, ops report nothing', async () => {
   const id = await createPiece({})
-  const events = captureEvents()
+  const events = recordEvents()
   await expect(
     db.transaction(
       'rw',
@@ -707,7 +706,7 @@ test('addGlazesToPiece nested in an outer transaction reports only after commit,
   await db.glazes.add({ id: 'g1', name: 'Oatmeal', color: '#D8C7A6' })
   const id = await createPiece({ stage: 'glazed', glazes: [{ glazeId: 'g1' }] })
   const tables = [db.pieces, db.entries, db.glazeApps] as const
-  const events = captureEvents()
+  const events = recordEvents()
   await db.transaction('rw', ...tables, async () => {
     await addGlazesToPiece(id, [{ glazeId: 'g1' }])
     expect(events).toEqual([])
@@ -739,7 +738,7 @@ test("a throwing sink doesn't break createPiece", async () => {
 })
 
 test('a failed createPiece reports nothing', async () => {
-  const events = captureEvents()
+  const events = recordEvents()
   vi.spyOn(db.entries, 'bulkAdd').mockRejectedValue(new Error('boom'))
   await expect(createPiece({})).rejects.toThrow()
   expect(events).toEqual([])

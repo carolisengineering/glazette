@@ -132,12 +132,14 @@ test('a createPiece failure shows a toast and stays on review', async () => {
 test('with a pieceId the toggle is hidden and Use photo creates no piece', async () => {
   renderRoute('/capture?pieceId=abc')
   await choosePhoto()
-  await userEvent.click(
-    await screen.findByRole('button', { name: 'Use photo' }),
-  )
+  const use = await screen.findByRole('button', { name: 'Use photo' })
   expect(
     screen.queryByRole('button', { name: 'New piece' }),
   ).not.toBeInTheDocument()
+  await userEvent.click(use)
+  expect(
+    await screen.findByText("This piece isn't on your shelf anymore."),
+  ).toBeVisible()
   expect(await db.pieces.count()).toBe(0)
 })
 
@@ -173,9 +175,7 @@ test('Done on the new-piece sheet replaces the capture entry, so Back does not r
   await submitAsNewPiece()
   await clickDone()
   await waitFor(() => expect(router.state.location.pathname).toBe('/'))
-  act(() => router.history.back())
-  await new Promise((r) => setTimeout(r, 50))
-  expect(router.state.location.pathname).not.toBe('/capture')
+  expect(router.history.canGoBack()).toBe(false)
 })
 
 test('a retired default clay is not assigned to a new piece', async () => {
