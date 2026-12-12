@@ -2,15 +2,9 @@ import { useId, useRef, useState } from 'react'
 import { GlazeRows } from '../capture/GlazeRows'
 import { useModal } from '../components/useModal'
 import { SAVE_ERROR, useToast } from '../components/useToast'
-import { db } from '../db/db'
-import { setGlazePlan } from '../db/glazePlan'
-import {
-  type GlazeRow,
-  newGlazeRow,
-  resolveGlazeRows,
-  rowsFromPlan,
-} from '../db/glazeRows'
+import { type GlazeRow, newGlazeRow, rowsFromPlan } from '../db/glazeRows'
 import type { PlanLayerView } from '../db/queries'
+import { savePlan } from '../db/saves'
 import type { Piece } from '../db/types'
 import { track } from '../telemetry/telemetry'
 
@@ -35,17 +29,7 @@ export function PlanSheet({ piece, planLayers, onClose }: Props) {
     if (saving) return
     setSaving(true)
     try {
-      // One transaction, so a failed save doesn't leave new library glazes behind.
-      const changed = await db.transaction(
-        'rw',
-        [db.pieces, db.glazes, db.settings],
-        async () => {
-          // A piece deleted meanwhile gets no plan, and no library glazes either.
-          const current = await db.pieces.get(piece.id)
-          if (!current || current.deletedAt) return false
-          return setGlazePlan(piece.id, await resolveGlazeRows(rows))
-        },
-      )
+      const changed = await savePlan(piece.id, rows)
       if (changed) track('piece_edited', { part: 'plan' })
       onClose()
     } catch {
