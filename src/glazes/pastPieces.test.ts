@@ -3,6 +3,7 @@ import { db } from '../db/db'
 import { buildPieceViews } from '../db/queries'
 import type { Glaze, GlazeApplication, Piece, StageEntry } from '../db/types'
 import { realBlobs } from '../test/realBlobs'
+import { entryRow, glazeRow, layerRow, pieceRow } from '../test/rows'
 import {
   buildPastPieces,
   countLine,
@@ -17,38 +18,28 @@ import {
 
 realBlobs().watch(db)
 
-const glaze = (
-  id: string,
-  name: string,
-  extra: Partial<Glaze> = {},
-): Glaze => ({ id, name, color: '#abcdef', ...extra })
-const piece = (id: string, extra: Partial<Piece> = {}): Piece => ({
-  id,
-  name: id,
-  createdAt: '2026-10-01T00:00:00Z',
-  updatedAt: '2026-10-01T00:00:00Z',
-  ...extra,
-})
+const OCT_1 = '2026-10-01T00:00:00Z'
+const glaze = (id: string, name: string, extra: Partial<Glaze> = {}): Glaze =>
+  glazeRow(id, name, { color: '#abcdef', ...extra })
+const piece = (id: string, extra: Partial<Piece> = {}): Piece =>
+  pieceRow(id, { name: id, createdAt: OCT_1, updatedAt: OCT_1, ...extra })
 const entry = (
   id: string,
   pieceId: string,
   stage: StageEntry['stage'],
   extra: Partial<StageEntry> = {},
-): StageEntry => ({ id, pieceId, stage, ...extra })
+): StageEntry => entryRow(id, pieceId, stage, extra)
 const app = (
   pieceId: string,
   entryId: string,
   glazeId: string,
   order: number,
   extra: Partial<GlazeApplication> = {},
-): GlazeApplication => ({
-  id: `a-${entryId}-${order}`,
-  entryId,
-  pieceId,
-  glazeId,
-  order,
-  ...extra,
-})
+): GlazeApplication =>
+  layerRow(`a-${entryId}-${order}`, entryId, pieceId, glazeId, {
+    order,
+    ...extra,
+  })
 
 const glazes = [
   glaze('c', 'Celadon'),
