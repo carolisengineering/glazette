@@ -3,7 +3,7 @@ import type { SwatchImage } from '../photos/swatchImage'
 import { changeTime } from '../sync/records'
 import type { GlazetteDB } from './db'
 import { db, newId } from './db'
-import type { Glaze } from './types'
+import type { Glaze, Photo } from './types'
 
 /** What a save does to the glaze's swatch: leave it, replace it, or take it away. */
 export type SwatchEdit =
@@ -14,14 +14,17 @@ export type SwatchEdit =
 /**
  * Releases (soft-deletes) a swatch photo once no live glaze or combo links it. Does
  * nothing when the photo is missing, purged or already deleted. The caller has
- * already moved the link off the glaze. Call inside a transaction that
- * includes `db.glazes`, `db.combos` and `db.photos`. Says whether it released
- * the photo.
+ * already moved the link off the glaze. With no `place` the photo is thrown
+ * away and any stale place is cleared. With a `place` it goes to Recently
+ * Deleted on that glaze or combo: the place's fields are written and the
+ * others cleared. Call inside a transaction that includes `db.glazes`,
+ * `db.combos` and `db.photos`. Says whether it released the photo.
  */
 export async function releaseSwatch(
   db: GlazetteDB,
   photoId: string,
   now: string,
+  place: Pick<Photo, 'lastGlazeId' | 'lastComboId' | 'lastColor'> = {},
 ): Promise<boolean> {
   const photo = await db.photos.get(photoId)
   if (!photo || photo.deletedAt || photo.purgedAt) return false
@@ -35,9 +38,9 @@ export async function releaseSwatch(
   if (combosUsing > 0) return false
   await db.photos.update(photoId, {
     deletedAt: now,
-    lastGlazeId: undefined,
-    lastComboId: undefined,
-    lastColor: undefined,
+    lastGlazeId: place.lastGlazeId,
+    lastComboId: place.lastComboId,
+    lastColor: place.lastColor,
     updatedAt: changeTime(photo, now),
   })
   return true

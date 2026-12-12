@@ -1300,7 +1300,7 @@ describe('a swatch a glaze or combo drops in a conflict', () => {
       expect((await db.photos.get('ph2'))?.deletedAt).toBeUndefined()
       const old = await db.photos.get('ph1')
       expect(old?.deletedAt).toBeTruthy()
-      expect(old?.lastGlazeId).toBeUndefined()
+      expect(old?.lastGlazeId).toBe('g1')
     }
   })
 

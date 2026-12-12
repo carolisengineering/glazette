@@ -60,7 +60,7 @@ async function droppedOnGlaze(
   ])
 }
 
-test('a swatch goes back on its glaze with its color, and the swatch there is thrown away', async () => {
+test('a swatch goes back on its glaze with its color, and the swatch there goes to Recently Deleted on the glaze', async () => {
   await droppedOnGlaze()
 
   expect(await putBackSwatch('ph2', db)).toEqual({
@@ -76,7 +76,43 @@ test('a swatch goes back on its glaze with its color, and the swatch there is th
   expect(ph2?.lastColor).toBeUndefined()
   const ph1 = await db.photos.get('ph1')
   expect(ph1?.deletedAt).toBeTruthy()
+  expect(ph1?.lastGlazeId).toBe('g1')
+  expect(ph1?.lastColor).toBe('#111111')
+  expect(ph1?.lastComboId).toBeUndefined()
+})
+
+test('put back can be undone by putting back the swatch it replaced', async () => {
+  await droppedOnGlaze()
+
+  await putBackSwatch('ph2', db)
+  expect(await putBackSwatch('ph1', db)).toEqual({
+    kind: 'glaze',
+    name: 'Celadon',
+  })
+
+  expect(await db.glazes.get('g1')).toMatchObject({
+    swatchPhotoId: 'ph1',
+    color: '#111111',
+  })
+  const ph1 = await db.photos.get('ph1')
+  expect(ph1?.deletedAt).toBeUndefined()
   expect(ph1?.lastGlazeId).toBeUndefined()
+  const ph2 = await db.photos.get('ph2')
+  expect(ph2?.deletedAt).toBeTruthy()
+  expect(ph2?.lastGlazeId).toBe('g1')
+  expect(ph2?.lastColor).toBe('#222222')
+})
+
+test('a replaced swatch another live glaze still links stays live with no place', async () => {
+  await droppedOnGlaze()
+  await db.glazes.add(glaze('g3', 'Twin', { swatchPhotoId: 'ph1' }))
+
+  await putBackSwatch('ph2', db)
+
+  const ph1 = await db.photos.get('ph1')
+  expect(ph1?.deletedAt).toBeUndefined()
+  expect(ph1?.lastGlazeId).toBeUndefined()
+  expect(ph1?.lastColor).toBeUndefined()
 })
 
 test('a deleted glaze comes back with its swatch', async () => {
@@ -122,6 +158,24 @@ test('a combo photo goes back on its combo, bringing back the combo and its dele
   expect(c?.swatchPhotoId).toBe('ph2')
   expect((await db.glazes.get('g2'))?.deletedAt).toBeUndefined()
   expect((await db.photos.get('ph2'))?.deletedAt).toBeUndefined()
+})
+
+test('the photo a combo photo replaces goes to Recently Deleted on the combo', async () => {
+  await db.glazes.bulkAdd([glaze('g1', 'Celadon'), glaze('g2', 'Tenmoku')])
+  await db.combos.add(combo())
+  await db.photos.bulkAdd([
+    photo('ph1', 'a'),
+    photo('ph2', 'b', { deletedAt: T2, lastComboId: 'combo-1' }),
+  ])
+
+  await putBackSwatch('ph2', db)
+
+  expect((await db.combos.get('combo-1'))?.swatchPhotoId).toBe('ph2')
+  const ph1 = await db.photos.get('ph1')
+  expect(ph1?.deletedAt).toBeTruthy()
+  expect(ph1?.lastComboId).toBe('combo-1')
+  expect(ph1?.lastGlazeId).toBeUndefined()
+  expect(ph1?.lastColor).toBeUndefined()
 })
 
 test('a combo with a layer glaze missing from this device is put back with no name', async () => {

@@ -13,9 +13,13 @@ export type PutBackSwatchResult =
  * Brings a swatch photo lost in a sync conflict back onto its glaze or combo.
  * A deleted glaze or combo (and a combo's deleted glazes) comes back too. A
  * glaze takes the color its dropped copy had when that was saved. A different
- * swatch there is thrown away without a place. Returns what it went back on (a combo has no name when a layer glaze isn't on this device),
- * or undefined (changing nothing) when the photo is missing, live, purged or
- * placeless, or its glaze or combo is gone.
+ * swatch there goes to Recently Deleted, placed on the same glaze (with the
+ * glaze's color before this put back) or combo, so a put back can be undone.
+ * It stays as it is when something live still links it, or when it is
+ * missing, purged or already deleted (such as a deleted glaze's swatch).
+ * Returns what it went back on (a combo has no name when a layer glaze isn't
+ * on this device), or undefined (changing nothing) when the photo is missing,
+ * live, purged or placeless, or its glaze or combo is gone.
  */
 export function putBackSwatch(
   id: string,
@@ -40,7 +44,12 @@ export function putBackSwatch(
           updatedAt: changeTime(glaze, now),
         })
         if (glaze.swatchPhotoId && glaze.swatchPhotoId !== id) {
-          await releaseSwatch(db, glaze.swatchPhotoId, now)
+          await releaseSwatch(db, glaze.swatchPhotoId, now, {
+            lastGlazeId: glaze.id,
+            ...(typeof glaze.color === 'string'
+              ? { lastColor: glaze.color }
+              : {}),
+          })
         }
         return { kind: 'glaze', name: glaze.name }
       }
@@ -65,7 +74,9 @@ export function putBackSwatch(
           })
         }
         if (combo.swatchPhotoId !== id) {
-          await releaseSwatch(db, combo.swatchPhotoId, now)
+          await releaseSwatch(db, combo.swatchPhotoId, now, {
+            lastComboId: combo.id,
+          })
         }
         // A name built from only some of the layers would mislead.
         if (present.length < layers.length) return { kind: 'combo' }

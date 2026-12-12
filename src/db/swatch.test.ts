@@ -99,6 +99,30 @@ test('releaseSwatch clears a stale place from the photo it throws away', async (
   expect(row?.lastColor).toBeUndefined()
 })
 
+test('releaseSwatch with a place writes it and clears the other place fields', async () => {
+  const id = await saveGlaze(base, { kind: 'set', image: swatch('h1') })
+  const photoId = (await db.glazes.get(id))?.swatchPhotoId as string
+  await db.glazes.update(id, { swatchPhotoId: undefined })
+  await db.photos.update(photoId, { lastComboId: 'c1' })
+  const released = await db.transaction(
+    'rw',
+    db.glazes,
+    db.combos,
+    db.photos,
+    () =>
+      releaseSwatch(db, photoId, new Date().toISOString(), {
+        lastGlazeId: id,
+        lastColor: '#112233',
+      }),
+  )
+  expect(released).toBe(true)
+  const row = await db.photos.get(photoId)
+  expect(row?.deletedAt).toBeTruthy()
+  expect(row?.lastGlazeId).toBe(id)
+  expect(row?.lastColor).toBe('#112233')
+  expect(row?.lastComboId).toBeUndefined()
+})
+
 test('deleteGlaze deletes the glaze and its swatch photo', async () => {
   const id = await saveGlaze(base, { kind: 'set', image: swatch('h1') })
   const photoId = (await db.glazes.get(id))?.swatchPhotoId as string
