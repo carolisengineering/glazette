@@ -2,6 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { db } from '../db/db'
 import { buildPieceViews } from '../db/queries'
 import type { Glaze, GlazeApplication, Piece, StageEntry } from '../db/types'
+import { resetAppDb } from '../test/appDb'
 import { realBlobs } from '../test/realBlobs'
 import { entryRow, glazeRow, layerRow, pieceRow } from '../test/rows'
 import {
@@ -289,8 +290,7 @@ test('rowsFromPastPiece copies glazes, dips, method and note', () => {
 
 describe('usePastPieces', () => {
   beforeEach(async () => {
-    await db.delete()
-    await db.open()
+    await resetAppDb({ defaults: false })
   })
 
   const photo = (id: string, hash: string) => ({

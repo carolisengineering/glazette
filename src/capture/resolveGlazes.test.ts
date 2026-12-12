@@ -1,10 +1,10 @@
 import { db } from '../db/db'
 import { setStepGlazes } from '../db/stepEdits'
+import { resetAppDb } from '../test/appDb'
 import { loadGlazeRows, resolveGlazes, rowsFromPlan } from './resolveGlazes'
 
 beforeEach(async () => {
-  await db.delete()
-  await db.open()
+  await resetAppDb({ defaults: false })
 })
 
 const GONE = '2026-01-01T00:00:00.000Z'

@@ -1,5 +1,5 @@
 import { db } from '../db/db'
-import { ensureDefaults } from '../db/ops'
+import { resetAppDb } from '../test/appDb'
 import { requestPersistence } from './persist'
 
 afterEach(() => {
@@ -7,9 +7,7 @@ afterEach(() => {
 })
 
 beforeEach(async () => {
-  await db.delete()
-  await db.open()
-  await ensureDefaults()
+  await resetAppDb()
 })
 
 test('requestPersistence resolves false when navigator.storage is missing', async () => {

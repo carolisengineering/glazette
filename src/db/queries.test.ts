@@ -1,5 +1,6 @@
+import { resetAppDb } from '../test/appDb'
 import { db } from './db'
-import { addStageEntry, createPiece, ensureDefaults, softDelete } from './ops'
+import { addStageEntry, createPiece, softDelete } from './ops'
 import {
   buildPieceViews,
   chipCounts,
@@ -87,9 +88,7 @@ test('a piece with no entries appears under All only', () => {
 
 describe('buildPieceViews', () => {
   beforeEach(async () => {
-    await db.delete()
-    await db.open()
-    await ensureDefaults()
+    await resetAppDb()
   })
 
   async function load() {

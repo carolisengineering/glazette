@@ -8,6 +8,7 @@ import {
 import userEvent from '@testing-library/user-event'
 import { db } from '../db/db'
 import { bytesOf } from '../photos/bytes'
+import { resetAppDb } from '../test/appDb'
 import { realBlobs } from '../test/realBlobs'
 import { PiecePhotoGrid, usePickablePhotoIds } from './PiecePhotoGrid'
 
@@ -25,10 +26,7 @@ afterEach(() => {
 })
 
 beforeEach(async () => {
-  await db.delete()
-  await db.open()
-  URL.createObjectURL = vi.fn(() => `blob:${crypto.randomUUID()}`)
-  URL.revokeObjectURL = vi.fn()
+  await resetAppDb({ defaults: false })
 })
 
 const row = (id: string, hash: string, over = {}) => ({

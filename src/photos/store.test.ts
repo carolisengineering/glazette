@@ -1,5 +1,6 @@
 import { db } from '../db/db'
 import { onLocalChange } from '../sync/track'
+import { resetAppDb } from '../test/appDb'
 import type { ProcessedImage } from './process'
 import { storePhoto } from './store'
 
@@ -16,8 +17,7 @@ const store = (photo: ProcessedImage) =>
   db.transaction('rw', db.photos, db.photoBytes, () => storePhoto(photo))
 
 beforeEach(async () => {
-  await db.delete()
-  await db.open()
+  await resetAppDb({ defaults: false })
 })
 
 test('storePhoto returns the same id for the same hash', async () => {

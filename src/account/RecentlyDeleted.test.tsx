@@ -9,6 +9,7 @@ import { quietly } from '../sync/track'
 import { fetchDeleted } from '../sync/transport'
 import { requestSync, syncRecords, useSync } from '../sync/useSync'
 import { track } from '../telemetry/telemetry'
+import { resetAppDb } from '../test/appDb'
 import { photoRow } from '../test/rows'
 import { AccountSheet } from './AccountSheet'
 import { RecentlyDeleted } from './RecentlyDeleted'
@@ -47,8 +48,7 @@ const item = (kind: 'piece' | 'photo', id: string): DeletedItem => ({
 })
 
 beforeEach(async () => {
-  await db.delete()
-  await db.open()
+  await resetAppDb({ defaults: false })
   vi.mocked(fetchDeleted).mockReset().mockResolvedValue([])
   vi.mocked(track).mockClear()
   vi.mocked(requestSync).mockReset()
