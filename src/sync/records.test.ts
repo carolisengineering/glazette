@@ -1363,7 +1363,12 @@ describe('glazes and combos report the swatch their losing copy showed', () => {
     quietly(db, () => db.glazes.add(glaze('g1', 'Shino', extra)))
 
   test('a glaze record that wins drops the local swatch, placed on the glaze with the local color', async () => {
-    await localGlaze({ swatchPhotoId: 'ph1', color: '#111111', updatedAt: T1 })
+    await localGlaze({
+      swatchPhotoId: 'ph1',
+      color: '#111111',
+      updatedAt: T1,
+      dirty: 1,
+    })
 
     const result = await applyRecords(db, [
       glazeRecord(T2, { swatchPhotoId: 'ph2', color: '#222222' }),
@@ -1372,6 +1377,17 @@ describe('glazes and combos report the swatch their losing copy showed', () => {
     expect(result.dropped).toEqual([
       { photoId: 'ph1', glazeId: 'g1', color: '#111111' },
     ])
+    expect((await db.glazes.get('g1'))?.swatchPhotoId).toBe('ph2')
+  })
+
+  test('a glaze record that wins over an unchanged local copy drops its swatch with no place', async () => {
+    await localGlaze({ swatchPhotoId: 'ph1', color: '#111111', updatedAt: T1 })
+
+    const result = await applyRecords(db, [
+      glazeRecord(T2, { swatchPhotoId: 'ph2', color: '#222222' }),
+    ])
+
+    expect(result.dropped).toEqual([{ photoId: 'ph1' }])
     expect((await db.glazes.get('g1'))?.swatchPhotoId).toBe('ph2')
   })
 
@@ -1408,7 +1424,7 @@ describe('glazes and combos report the swatch their losing copy showed', () => {
     },
   })
 
-  const localCombo = (photoId: string, updatedAt: string) =>
+  const localCombo = (photoId: string, updatedAt: string, dirty?: 1) =>
     quietly(db, async () => {
       await db.photos.add(photoRow(photoId, { swatch: 1 }))
       await db.combos.add({
@@ -1416,11 +1432,12 @@ describe('glazes and combos report the swatch their losing copy showed', () => {
         layers: ['g1', 'g2'],
         swatchPhotoId: photoId,
         updatedAt,
+        ...(dirty ? { dirty } : {}),
       })
     })
 
   test('a combo conflict drops the losing photo, placed on the combo', async () => {
-    await localCombo('ph1', T1)
+    await localCombo('ph1', T1, 1)
     const won = await applyRecords(db, [comboRecord(T2, 'ph2')])
     expect(won.dropped).toEqual([{ photoId: 'ph1', comboId: 'combo-1' }])
     // The release comes later, so a photo record in the same pull is seen

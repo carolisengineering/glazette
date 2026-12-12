@@ -1318,6 +1318,44 @@ describe('a swatch a glaze or combo drops in a conflict', () => {
     expect((await b.photos.get('ph2'))?.deletedAt).toBeUndefined()
   })
 
+  test('a swatch replaced on purpose stays out of Recently Deleted when its delete arrives in a later pull', async () => {
+    await sharedGlaze()
+    await replaceOnA()
+    // A's push is split: the glaze reaches the server first, B syncs, then
+    // the photos (ph1's delete among them) arrive.
+    let split = false
+    const splitting: Transport = {
+      pull: (since) => server.pull(since),
+      push: async (records) => {
+        if (split) return server.push(records)
+        split = true
+        const glazes = await server.push(
+          records.filter((r) => r.kind === 'glaze'),
+        )
+        await syncOnce(b, server, ME)
+        const rest = await server.push(
+          records.filter((r) => r.kind !== 'glaze'),
+        )
+        return { rejected: [...glazes.rejected, ...rest.rejected] }
+      },
+    }
+
+    await syncOnce(a, splitting, ME)
+    expect(split).toBe(true)
+    expect((await b.glazes.get('g1'))?.swatchPhotoId).toBe('ph2')
+    await syncOnce(b, server, ME)
+    await syncOnce(a, server, ME)
+
+    for (const db of [a, b]) {
+      expect((await db.glazes.get('g1'))?.swatchPhotoId).toBe('ph2')
+      const old = await db.photos.get('ph1')
+      expect(old?.deletedAt).toBeTruthy()
+      expect(old?.lastGlazeId).toBeUndefined()
+      expect(old?.lastColor).toBeUndefined()
+    }
+    expect(onServer('photo', 'ph1')?.data.lastGlazeId).toBeUndefined()
+  })
+
   test('a glaze deleted on the other device later throws the new swatch away', async () => {
     await sharedGlaze()
     await replaceOnA()

@@ -203,8 +203,8 @@ export interface ApplyResult {
   skippedKeys: Set<string>
   /**
    * Each photo a step's, glaze's or combo's losing copy showed that the copy
-   * kept doesn't, with that step, glaze or combo as its place (see
-   * releaseDropped).
+   * kept doesn't, with that step, glaze or combo as its place, or with none
+   * when it was thrown away on purpose (see applyRecords and releaseDropped).
    */
   dropped: DroppedPhoto[]
 }
@@ -245,6 +245,8 @@ const isStub = (record: SyncRecord) =>
  * local row, skipping any this version can't use. Written rows end clean.
  * When the two copies of a step, glaze or combo show different photos, the
  * photo on the copy that loses is reported in `dropped`, whichever side lost.
+ * The swatch of a local glaze or combo with no unsynced changes is reported
+ * with no place: the newer copy replaced it on purpose.
  * Nothing is released here: the caller releases the drops once the whole pull
  * is in, so a photo's own record in it is seen first.
  * A stub always wins, whatever its change time (see stubbedRow).
@@ -334,13 +336,20 @@ export function applyRecords(
           ) {
             result.dropped.push(droppedFrom(mine.photoId, row))
           }
+          // This copy's swatch is at risk only when the copy has changes not
+          // yet synced. A copy unchanged here is already on the server, so the
+          // newer record was made knowing its swatch and replaced or removed
+          // it on purpose. It gets no place, even when its delete comes in a
+          // later pull.
           if (
             swatched &&
             typeof mine?.swatchPhotoId === 'string' &&
             mine.swatchPhotoId !== row.swatchPhotoId
           ) {
             result.dropped.push(
-              droppedSwatch(kind, mine.swatchPhotoId, row, mine),
+              mine.dirty
+                ? droppedSwatch(kind, mine.swatchPhotoId, row, mine)
+                : { photoId: mine.swatchPhotoId },
             )
           }
         }
