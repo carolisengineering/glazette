@@ -158,9 +158,10 @@ test('addStageEntry rejects a soft-deleted piece and writes nothing', async () =
 })
 
 test('the generic soft delete takes no glazes: deleteGlaze also releases the swatch', () => {
-  // @ts-expect-error A glaze is deleted with deleteGlaze.
-  const deleteAGlaze = () => softDelete('glazes', 'g1')
-  expect(deleteAGlaze).toBeTypeOf('function')
+  // Checked by `pnpm typecheck`, not at run time.
+  expectTypeOf(softDelete)
+    .parameter(0)
+    .toEqualTypeOf<'pieces' | 'entries' | 'clays'>()
 })
 
 test('dates are stored as full ISO timestamps so a date-only value orders correctly', async () => {
