@@ -12,11 +12,21 @@ function tsxFiles(dir: string): string[] {
   })
 }
 
-const offenders = tsxFiles(src)
+const screens = tsxFiles(src)
   .map((f) => relative(src, f))
   .filter((f) => !f.startsWith('db/') && !/\.test\.tsx$/.test(f))
-  .filter((f) => readFileSync(join(src, f), 'utf8').includes('db.transaction('))
+
+const offenders = screens.filter((f) =>
+  readFileSync(join(src, f), 'utf8').includes('db.transaction('),
+)
+
+test('the scan finds screen files to check', () => {
+  expect(screens.length).toBeGreaterThan(0)
+})
 
 test('no screen opens a database transaction: saves go through src/db', () => {
-  expect(offenders, `Move these transactions into src/db/saves.ts`).toEqual([])
+  expect(
+    offenders,
+    `Move these transactions into src/db/saves.ts: ${offenders.join(', ')}`,
+  ).toEqual([])
 })
