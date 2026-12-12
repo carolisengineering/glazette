@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import type { ServerKind, ServerReads } from '../shared/serverFields'
 import {
   PUSH_LIMIT,
@@ -13,8 +12,14 @@ import {
   runCleanup,
 } from './cleanup'
 import type { Env } from './env'
-import { createSession } from './sessions'
-import { makeTestEnv } from './test/harness'
+import {
+  addUser as addSessionUser,
+  bufferedBucket,
+  jpegBytes,
+  makeTestEnv,
+  sessionCookie,
+  sha,
+} from './test/harness'
 
 const ORIGIN = 'http://localhost'
 const T1 = '2026-11-07T10:00:00.000Z'
@@ -28,36 +33,13 @@ let cookie1: string
 let cookie2: string
 let NOW: number
 
-async function addUser(id: string, email: string) {
-  await env.DB.prepare(
-    'INSERT INTO users (id, email, created_at) VALUES (?, ?, ?)',
-  )
-    .bind(id, email, Date.now())
-    .run()
-  return `__Host-session_token=${await createSession(env.DB, id, Date.now())}`
-}
+const addUser = async (id: string, email: string) =>
+  sessionCookie(await addSessionUser(env, id, email))
 
 beforeEach(async () => {
   ;({ env, dispose } = await makeTestEnv())
-  // A request made in Node has a body stream of unknown length, which R2 refuses
-  // (a real Worker request has a known length). Hand R2 the bytes instead.
   bucket = env.PHOTOS
-  env = {
-    ...env,
-    PHOTOS: {
-      put: async (key: string, value: unknown, options: R2PutOptions) =>
-        bucket.put(
-          key,
-          value instanceof ReadableStream
-            ? await new Response(value).arrayBuffer()
-            : (value as ArrayBuffer | null),
-          options,
-        ),
-      get: (key: string) => bucket.get(key),
-      head: (key: string) => bucket.head(key),
-      delete: (keys: string | string[]) => bucket.delete(keys),
-    } as unknown as R2Bucket,
-  }
+  env = { ...env, PHOTOS: bufferedBucket(bucket) }
   app = createApp()
   cookie1 = await addUser('user-1', 'one@example.com')
   cookie2 = await addUser('user-2', 'two@example.com')
@@ -247,16 +229,7 @@ const snapshot = (keys: [string, string][], userId = 'user-1') =>
 
 // --- Photo bytes -------------------------------------------------------------
 
-const sha = (bytes: Uint8Array) =>
-  createHash('sha256').update(bytes).digest('hex')
-
-// Bytes that start like a JPEG, made different by the seed.
-const jpeg = (seed: number) => {
-  const bytes = new Uint8Array(64)
-  bytes.fill(seed)
-  bytes.set([0xff, 0xd8, 0xff])
-  return bytes
-}
+const jpeg = jpegBytes
 
 // Stores both parts of a photo through the real photo route; returns its hash.
 async function upload(seed: number, cookie = cookie1) {
