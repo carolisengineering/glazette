@@ -1,36 +1,26 @@
 import { buildPieceViews } from '../db/queries'
 import type { Glaze, GlazeApplication, Piece, StageEntry } from '../db/types'
+import { entryRow, glazeRow, layerRow, pieceRow } from '../test/rows'
 import { buildGlazeViews, centerCropStyle, firedPhotoIds } from './swatch'
 
-const piece = (id: string, extra: Partial<Piece> = {}): Piece => ({
-  id,
-  createdAt: '2026-10-01T00:00:00Z',
-  updatedAt: '2026-10-01T00:00:00Z',
-  ...extra,
-})
+const OCT_1 = '2026-10-01T00:00:00Z'
+const piece = (id: string, extra: Partial<Piece> = {}): Piece =>
+  pieceRow(id, { createdAt: OCT_1, updatedAt: OCT_1, ...extra })
 const entry = (
   id: string,
   pieceId: string,
   stage: StageEntry['stage'],
   date: string,
   extra: Partial<StageEntry> = {},
-): StageEntry => ({ id, pieceId, stage, date, ...extra })
+): StageEntry => entryRow(id, pieceId, stage, { date, ...extra })
 const app = (
   entryId: string,
   pieceId: string,
   glazeId: string,
-): GlazeApplication => ({
-  id: `app-${entryId}-${glazeId}`,
-  entryId,
-  pieceId,
-  glazeId,
-  order: 0,
-})
-const glaze = (
-  id: string,
-  name: string,
-  extra: Partial<Glaze> = {},
-): Glaze => ({ id, name, color: '#fff', ...extra })
+): GlazeApplication =>
+  layerRow(`app-${entryId}-${glazeId}`, entryId, pieceId, glazeId)
+const glaze = (id: string, name: string, extra: Partial<Glaze> = {}): Glaze =>
+  glazeRow(id, name, { color: '#fff', ...extra })
 
 function views(
   pieces: Piece[],
