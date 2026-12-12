@@ -175,9 +175,7 @@ test('Done on the new-piece sheet replaces the capture entry, so Back does not r
   await submitAsNewPiece()
   await clickDone()
   await waitFor(() => expect(router.state.location.pathname).toBe('/'))
-  act(() => router.history.back())
-  await new Promise((r) => setTimeout(r, 50))
-  expect(router.state.location.pathname).not.toBe('/capture')
+  expect(router.history.canGoBack()).toBe(false)
 })
 
 test('a retired default clay is not assigned to a new piece', async () => {
