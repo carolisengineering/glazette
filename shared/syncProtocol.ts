@@ -89,7 +89,8 @@ export interface PullResponse {
   more: boolean
 }
 
-// Checks the envelope only, not what is inside data.
+// Checks the envelope only. The server checks the envelope on push; the
+// cleanup job reads the fields declared in serverFields.ts.
 export function isSyncRecord(v: unknown): v is SyncRecord {
   if (typeof v !== 'object' || v === null) return false
   const r = v as Record<string, unknown>

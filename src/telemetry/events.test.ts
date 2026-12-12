@@ -31,7 +31,7 @@ const EXAMPLES: { [N in EventName]: EventProps[N] } = {
   startup: { ms: 900, pieces: 12 },
   piece_opened: { ms: 120, has_photo: true },
   photo_processed: { ms: 600, megabytes: 1.4 },
-  sync_records: { ms: 500, outcome: 'done', pushed: 3, pulled: 1 },
+  sync_records: { ms: 500, outcome: 'done', pushed: 3, pulled: 1, unusable: 0 },
   sync_photos: {
     ms: 700,
     outcome: 'offline',

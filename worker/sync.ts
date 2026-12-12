@@ -2,6 +2,7 @@ import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
+import { fieldPath } from '../shared/serverFields'
 import {
   DELETED_LIMIT,
   type DeletedItem,
@@ -54,6 +55,18 @@ const UPSERT = `INSERT INTO records (user_id, kind, id, changed_at, data, seq, d
     deleted_heard_at = CASE WHEN excluded.deleted_heard_at IS NULL THEN NULL
       ELSE COALESCE(records.deleted_heard_at, excluded.deleted_heard_at) END
   WHERE excluded.changed_at > records.changed_at AND records.purged_at IS NULL`
+
+// The deleted list: pieces and photos, newest delete first. Merged duplicates,
+// and swatches not lost to sync, are never listed. Bound to the user, then
+// the limit.
+const DELETED = `SELECT kind, id, deleted_heard_at FROM records
+  WHERE user_id = ? AND deleted_heard_at IS NOT NULL
+    AND kind IN ('piece', 'photo')
+    AND json_extract(data, '${fieldPath('photo', 'mergedInto')}') IS NULL
+    AND (json_extract(data, '${fieldPath('photo', 'swatch')}') IS NULL
+      OR json_extract(data, '${fieldPath('photo', 'lastGlazeId')}') IS NOT NULL
+      OR json_extract(data, '${fieldPath('photo', 'lastComboId')}') IS NOT NULL)
+  ORDER BY deleted_heard_at DESC LIMIT ?`
 
 type StoredRow = {
   kind: string
@@ -161,17 +174,7 @@ export function syncRoutes() {
   })
 
   routes.get('/deleted', async (c) => {
-    // Merged duplicates, and swatches not lost to sync, are never listed.
-    const { results } = await c.env.DB.prepare(
-      `SELECT kind, id, deleted_heard_at FROM records
-       WHERE user_id = ? AND deleted_heard_at IS NOT NULL
-         AND kind IN ('piece', 'photo')
-         AND json_extract(data, '$.mergedInto') IS NULL
-         AND (json_extract(data, '$.swatch') IS NULL
-           OR json_extract(data, '$.lastGlazeId') IS NOT NULL
-           OR json_extract(data, '$.lastComboId') IS NOT NULL)
-       ORDER BY deleted_heard_at DESC LIMIT ?`,
-    )
+    const { results } = await c.env.DB.prepare(DELETED)
       .bind(c.get('userId'), DELETED_LIMIT)
       .all<{
         kind: DeletedItem['kind']

@@ -76,6 +76,10 @@ const photoMeta = (id: string, hash: string): PhotoMeta => ({
   takenAt: '2026-11-01T10:00:00.000Z',
 })
 
+const T1 = '2026-11-01T09:00:00.000Z'
+const T2 = '2026-11-03T09:00:00.000Z'
+const T3 = '2026-11-05T09:00:00.000Z'
+
 const photoRow = (id: string, hash: string, deletedAt?: string): Photo => ({
   ...photoMeta(id, hash),
   blob: new Blob(['local'], { type: 'image/jpeg' }),
@@ -446,6 +450,7 @@ test('an incoming tombstone deletes an existing live step', async () => {
     pieceId: 'p1',
     stage: 'thrown',
     note: 'local',
+    updatedAt: T1,
   })
   await db.glazes.add({ id: 'gl1', name: 'Local', color: '#111111' })
   const zip = zipOf(
@@ -456,7 +461,7 @@ test('an incoming tombstone deletes an existing live step', async () => {
           pieceId: 'p1',
           stage: 'thrown',
           note: 'backup',
-          deletedAt: 'z',
+          deletedAt: '2026-11-04T09:00:00.000Z',
         },
       ],
       glazes: [{ id: 'gl1', name: 'Backup', color: '#222222' }],
@@ -471,7 +476,7 @@ test('an incoming tombstone deletes an existing live step', async () => {
     pieceId: 'p1',
     stage: 'thrown',
     note: 'local',
-    deletedAt: 'z',
+    deletedAt: '2026-11-04T09:00:00.000Z',
   })
   expect(step.dirty).toBe(1) // the tombstone is a change to sync
   expect(unmarked((await db.glazes.get('gl1')) as Glaze)).toEqual({
@@ -1036,6 +1041,7 @@ test('an incoming step tombstone releases its photo when no other live step uses
     pieceId: 'p1',
     stage: 'thrown',
     photoId: 'ph1',
+    updatedAt: T1,
   })
   const zip = zipOf(
     backup({
@@ -1060,10 +1066,46 @@ test('an incoming step tombstone releases its photo when no other live step uses
   )
 })
 
+test('a backup row with an empty delete date deletes nothing', async () => {
+  await db.photos.add(photoRow('ph1', H1))
+  await quietly(db, () =>
+    db.entries.add({
+      id: 'e1',
+      pieceId: 'p1',
+      stage: 'thrown',
+      photoId: 'ph1',
+      updatedAt: T1,
+    }),
+  )
+  const zip = zipOf(
+    backup({
+      entries: [
+        {
+          id: 'e1',
+          pieceId: 'p1',
+          stage: 'thrown',
+          photoId: 'ph1',
+          updatedAt: T3,
+          deletedAt: '',
+        },
+      ],
+      photos: [photoMeta('ph1', H1)],
+    }),
+    [H1],
+  )
+
+  await importZip(zip)
+
+  const step = await db.entries.get('e1')
+  expect(step?.deletedAt).toBeUndefined()
+  expect(step?.dirty).toBeUndefined()
+  expect((await db.photos.get('ph1'))?.deletedAt).toBeUndefined()
+})
+
 test('an incoming step tombstone keeps a photo another live step still uses', async () => {
   await db.photos.add(photoRow('ph1', H1))
   await db.entries.bulkAdd([
-    { id: 'e1', pieceId: 'p1', stage: 'thrown', photoId: 'ph1' },
+    { id: 'e1', pieceId: 'p1', stage: 'thrown', photoId: 'ph1', updatedAt: T1 },
     { id: 'e2', pieceId: 'p1', stage: 'trimmed', photoId: 'ph1' },
   ])
   const zip = zipOf(
@@ -1074,7 +1116,7 @@ test('an incoming step tombstone keeps a photo another live step still uses', as
           pieceId: 'p1',
           stage: 'thrown',
           photoId: 'ph1',
-          deletedAt: 'z',
+          deletedAt: '2026-11-04T09:00:00.000Z',
         },
       ],
     }),
@@ -1082,7 +1124,9 @@ test('an incoming step tombstone keeps a photo another live step still uses', as
 
   await importZip(zip)
 
-  expect((await db.entries.get('e1'))?.deletedAt).toBe('z')
+  expect((await db.entries.get('e1'))?.deletedAt).toBe(
+    '2026-11-04T09:00:00.000Z',
+  )
   expect((await db.photos.get('ph1'))?.deletedAt).toBeUndefined()
 })
 
@@ -1262,7 +1306,7 @@ test("an incoming tombstone for the same image doesn't delete a photo a live gla
 
 test("a backup that deleted a glaze releases that glaze's swatch here", async () => {
   await db.photos.add({ ...photoRow('sw1', H1), swatch: 1 })
-  await db.glazes.add(swatchGlaze('sw1'))
+  await db.glazes.add({ ...swatchGlaze('sw1'), updatedAt: T1 })
   const zip = zipOf(
     backup({
       glazes: [
@@ -1284,7 +1328,7 @@ test("a backup that deleted a glaze releases that glaze's swatch here", async ()
 test('a deleted glaze in a backup keeps a swatch another live glaze here shares', async () => {
   await db.photos.add({ ...photoRow('sw1', H1), swatch: 1 })
   await db.glazes.bulkAdd([
-    swatchGlaze('sw1'),
+    { ...swatchGlaze('sw1'), updatedAt: T1 },
     { ...swatchGlaze('sw1'), id: 'gl2', name: 'Tenmoku' },
   ])
   const zip = zipOf(
@@ -1398,7 +1442,7 @@ test('a released photo is dated past its last change', async () => {
     swatch: 1,
     updatedAt: '2999-01-01T00:00:00.000Z',
   })
-  await db.glazes.add(swatchGlaze('local-sw'))
+  await db.glazes.add({ ...swatchGlaze('local-sw'), updatedAt: T1 })
   const zip = zipOf(
     backup({
       glazes: [
@@ -1604,7 +1648,7 @@ test("a combo already here keeps its photo and the backup's is released", async 
 
 test('a deleted combo in the backup deletes the live one here', async () => {
   await db.photos.add({ ...photoRow('sw1', H1), swatch: 1 })
-  await db.combos.add(comboRow(['g1', 'g2'], 'sw1'))
+  await db.combos.add(comboRow(['g1', 'g2'], 'sw1', { updatedAt: T1 }))
   const zip = zipOf(
     backup({
       combos: [
@@ -1710,4 +1754,169 @@ test('a lost combo photo restored points at the combo rebuilt from local glazes'
   await importZip(zip)
 
   expect((await db.photos.get('ph1'))?.lastComboId).toBe(comboId(['g1', 'g2']))
+})
+
+test('a combo saved again after the backup deleted it stays live and keeps its swatch', async () => {
+  await db.photos.add({ ...photoRow('ph1', H1), swatch: 1 })
+  await db.combos.add(comboRow(['g1', 'g2'], 'ph1', { updatedAt: T3 }))
+  const zip = zipOf(
+    backup({
+      combos: [comboRow(['g1', 'g2'], 'ph1', { deletedAt: T2, updatedAt: T2 })],
+    }),
+  )
+
+  await importZip(zip)
+
+  const combo = await db.combos.get(comboId(['g1', 'g2']))
+  expect(combo?.deletedAt).toBeUndefined()
+  expect(combo?.swatchPhotoId).toBe('ph1')
+  expect((await db.photos.get('ph1'))?.deletedAt).toBeUndefined()
+})
+
+test('a step changed here after the backup deleted it stays live and keeps its photo', async () => {
+  await db.photos.add(photoRow('ph1', H1))
+  await db.entries.add({
+    id: 'e1',
+    pieceId: 'p1',
+    stage: 'thrown',
+    photoId: 'ph1',
+    updatedAt: T3,
+  })
+  const zip = zipOf(
+    backup({
+      entries: [
+        {
+          id: 'e1',
+          pieceId: 'p1',
+          stage: 'thrown',
+          photoId: 'ph1',
+          updatedAt: T2,
+          deletedAt: T2,
+        },
+      ],
+    }),
+  )
+
+  await importZip(zip)
+
+  expect((await db.entries.get('e1'))?.deletedAt).toBeUndefined()
+  expect((await db.photos.get('ph1'))?.deletedAt).toBeUndefined()
+})
+
+test('a glaze renamed here after the backup deleted it stays live and keeps its swatch', async () => {
+  await db.photos.add({ ...photoRow('sw1', H1), swatch: 1 })
+  await db.glazes.add({ ...swatchGlaze('sw1'), name: 'Renamed', updatedAt: T3 })
+  const zip = zipOf(
+    backup({
+      glazes: [{ ...swatchGlaze('sw1'), deletedAt: T2, updatedAt: T2 }],
+    }),
+  )
+
+  await importZip(zip)
+
+  const glaze = await db.glazes.get('gl1')
+  expect(glaze?.deletedAt).toBeUndefined()
+  expect(glaze?.swatchPhotoId).toBe('sw1')
+  expect((await db.photos.get('sw1'))?.deletedAt).toBeUndefined()
+})
+
+test('a backup delete later than the last change here still deletes and releases the photo', async () => {
+  await db.photos.add(photoRow('ph1', H1))
+  await db.entries.add({
+    id: 'e1',
+    pieceId: 'p1',
+    stage: 'thrown',
+    photoId: 'ph1',
+    updatedAt: T1,
+  })
+  const zip = zipOf(
+    backup({
+      entries: [
+        {
+          id: 'e1',
+          pieceId: 'p1',
+          stage: 'thrown',
+          photoId: 'ph1',
+          updatedAt: T1,
+          deletedAt: T2,
+        },
+      ],
+    }),
+  )
+
+  await importZip(zip)
+
+  expect((await db.entries.get('e1'))?.deletedAt).toBe(T2)
+  expect((await db.photos.get('ph1'))?.deletedAt).toBe(T2)
+})
+
+test('a backup row deleted long ago but changed later than the row here deletes it', async () => {
+  await db.entries.add({
+    id: 'e1',
+    pieceId: 'p1',
+    stage: 'thrown',
+    updatedAt: T2,
+  })
+  const zip = zipOf(
+    backup({
+      entries: [
+        {
+          id: 'e1',
+          pieceId: 'p1',
+          stage: 'thrown',
+          deletedAt: T1,
+          updatedAt: T3,
+        },
+      ],
+    }),
+  )
+
+  await importZip(zip)
+
+  expect((await db.entries.get('e1'))?.deletedAt).toBe(T1)
+})
+
+test('a backup delete at the same moment as the last change here keeps the row', async () => {
+  await db.photos.add(photoRow('ph1', H1))
+  await db.entries.add({
+    id: 'e1',
+    pieceId: 'p1',
+    stage: 'thrown',
+    photoId: 'ph1',
+    updatedAt: T2,
+  })
+  const zip = zipOf(
+    backup({
+      entries: [
+        {
+          id: 'e1',
+          pieceId: 'p1',
+          stage: 'thrown',
+          photoId: 'ph1',
+          updatedAt: T1,
+          deletedAt: T2,
+        },
+      ],
+    }),
+  )
+
+  await importZip(zip)
+
+  expect((await db.entries.get('e1'))?.deletedAt).toBeUndefined()
+  expect((await db.photos.get('ph1'))?.deletedAt).toBeUndefined()
+})
+
+test('a backup delete still applies to an undated row here', async () => {
+  await quietly(db, () =>
+    db.entries.add({ id: 'e1', pieceId: 'p1', stage: 'thrown' }),
+  )
+  const zip = zipOf(
+    backup({
+      entries: [{ id: 'e1', pieceId: 'p1', stage: 'thrown', deletedAt: T1 }],
+    }),
+  )
+
+  await importZip(zip)
+
+  expect((await db.entries.get('e1'))?.deletedAt).toBe(T1)
 })

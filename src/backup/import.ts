@@ -265,11 +265,30 @@ async function merge(json: BackupJson, files: Unzipped): Promise<ImportResult> {
 }
 
 /**
+ * Whether an incoming delete applies to the row here: it is a delete, the row
+ * here is live, and the backup's copy changed strictly later. Both the photo
+ * release and the merge use this, so they always agree.
+ */
+function deleteApplies(
+  incoming: { deletedAt?: string; updatedAt?: string },
+  mine: { deletedAt?: string; updatedAt?: string } | undefined,
+): boolean {
+  return (
+    !!incoming.deletedAt &&
+    mine !== undefined &&
+    !mine.deletedAt &&
+    changedAt(incoming) > changedAt(mine)
+  )
+}
+
+/**
  * Photos of local live rows (a step's photo, a glaze's swatch) that an
  * incoming tombstone is about to delete, with the tombstone's date. Read
  * before the rows are written.
  */
-async function photosOfTombstoned<T extends { id: string; deletedAt?: string }>(
+async function photosOfTombstoned<
+  T extends { id: string; deletedAt?: string; updatedAt?: string },
+>(
   table: EntityTable<T, 'id'>,
   incoming: T[],
   photoOf: (row: T) => string | undefined,
@@ -280,7 +299,7 @@ async function photosOfTombstoned<T extends { id: string; deletedAt?: string }>(
   rows.forEach((row, i) => {
     const mine = local[i]
     const photoId = mine && photoOf(mine)
-    if (row.deletedAt && mine && !mine.deletedAt && photoId) {
+    if (row.deletedAt && deleteApplies(row, mine) && photoId) {
       photos.set(photoId, row.deletedAt)
     }
   })
@@ -422,10 +441,11 @@ async function matchByName<
 }
 
 /**
- * For every table but pieces: rows aren't compared by change time. Unknown ids
- * are added. Known ids keep the local row, except that an incoming tombstone
- * is applied to a live row: deletions spread, edits never overwrite. Returns
- * the added rows.
+ * For every table but pieces: unknown ids are added. Known ids keep the local
+ * row, except that an incoming delete applies to a live row when the backup's
+ * copy changed later (the later of `updatedAt` and `deletedAt`, as sync
+ * compares). A row changed here after the backup's copy stays. Edits never
+ * overwrite. Returns the added rows.
  *
  * An added row keeps the backup's change time (1970 when the backup has none),
  * so a stale backup can't outrank newer copies at sync. A tombstone applied
@@ -448,7 +468,7 @@ async function mergeKeepingLocal<
       const restored = { ...row, updatedAt: row.updatedAt ?? EPOCH }
       added.push(restored)
       writes.push(restored)
-    } else if (row.deletedAt && !mine.deletedAt) {
+    } else if (deleteApplies(row, mine)) {
       writes.push({ ...mine, deletedAt: row.deletedAt })
       count.updated++
     }

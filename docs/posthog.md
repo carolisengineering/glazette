@@ -62,7 +62,7 @@ The project is set to Chicago time, so days and weeks on the dashboard follow Ch
 - `startup`: the shelf finished loading. It says how long and how many pieces.
 - `piece_opened`: a piece screen finished loading. It says how long and whether it has a photo. Opens slower than 10 seconds aren't sent, for example when the photo is still waiting to download, so the slowest opens are missing.
 - `photo_processed`: a chosen photo was prepared. It says how long and its size in megabytes.
-- `sync_records`: a record sync ran. It says how long, how it ended (done, offline, signed-out or error) and how many records went up and down.
+- `sync_records`: a record sync ran. It says how long, how it ended (done, offline, signed-out or error) and how many records went up and down, and how many records from the server this version couldn't use (one that stays stuck counts on every sync).
 - `sync_photos`: a photo sync ran. It says how long, how it ended, how many photos went up and down and how many bytes.
 - `web_vital`: a standard speed measure from the browser: LCP, INP, CLS, FCP or TTFB.
 - `telemetry_started`: sent every time the app starts. It carries `pieces` (how many pieces) and `first_piece_date`. PostHog keeps the first values it ever saw as person properties, so those show the state at the person's first telemetry start.
