@@ -3,6 +3,7 @@ import { useAccount } from '../account/useAccount'
 import { db } from '../db/db'
 import * as bytes from '../photos/bytes'
 import { setSinkForTests } from '../telemetry/telemetry'
+import { recordEvents } from '../test/events'
 import { photoRow } from '../test/rows'
 import * as engine from './engine'
 import { quietly } from './track'
@@ -471,20 +472,8 @@ test("a run's record part waits for a record sync already running", async () => 
   expect(transferPhotos).toHaveBeenCalledTimes(1)
 })
 
-function captureEvents() {
-  const events: Array<[string, Record<string, unknown>]> = []
-  setSinkForTests({
-    capture: (n, p) => events.push([n, p]),
-    identify: () => {},
-    reset: () => {},
-    register: () => {},
-    captureException: () => {},
-  })
-  return events
-}
-
 test('reports one sync_records per record sync with its outcome', async () => {
-  const events = captureEvents()
+  const events = recordEvents()
   syncOnce.mockResolvedValue('offline')
   setAccount('carol@example.com')
   await syncRecords()
@@ -500,7 +489,7 @@ test('reports one sync_records per record sync with its outcome', async () => {
 })
 
 test('sync_records carries the count of records this version could not use', async () => {
-  const events = captureEvents()
+  const events = recordEvents()
   syncOnce.mockImplementation(async (_db, _t, _email, onUnusable) => {
     onUnusable?.(2)
     return 'done'
@@ -513,13 +502,13 @@ test('sync_records carries the count of records this version could not use', asy
 })
 
 test('a record sync that never ran because of sign-out reports nothing', async () => {
-  const events = captureEvents()
+  const events = recordEvents()
   await syncRecords()
   expect(events).toEqual([])
 })
 
 test('an idle photo transfer reports nothing', async () => {
-  const events = captureEvents()
+  const events = recordEvents()
   setAccount('carol@example.com')
   requestSync()
   await flush()
@@ -528,7 +517,7 @@ test('an idle photo transfer reports nothing', async () => {
 })
 
 test('a photo transfer that stopped early reports its outcome', async () => {
-  const events = captureEvents()
+  const events = recordEvents()
   transferPhotos.mockResolvedValue('offline')
   setAccount('carol@example.com')
   requestSync()
