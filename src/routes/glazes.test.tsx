@@ -1,15 +1,18 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { comboId } from '../db/combos'
-import { db, newId } from '../db/db'
-import { addStageEntry, createPiece, ensureDefaults } from '../db/ops'
+import { db } from '../db/db'
+import { addStageEntry, createPiece } from '../db/ops'
 import type { ProcessedImage } from '../photos/process'
 import { processImage } from '../photos/process'
 import { storePhoto } from '../photos/store'
 import type { SwatchImage } from '../photos/swatchImage'
 import { makeSwatch } from '../photos/swatchImage'
 import { track } from '../telemetry/telemetry'
+import { resetAppDb, stubObjectUrls } from '../test/appDb'
+import { processedPhoto } from '../test/photos'
 import { renderRoute } from '../test/renderRoute'
+import { seedGlaze } from '../test/seed'
 
 vi.mock('../photos/process', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../photos/process')>()),
@@ -29,35 +32,26 @@ vi.mock('../components/PhotoImg', () => ({
 }))
 
 beforeEach(async () => {
-  URL.createObjectURL = vi.fn(() => 'blob:preview')
-  URL.revokeObjectURL = vi.fn()
-  await db.delete()
-  await db.open()
-  await ensureDefaults()
+  await resetAppDb()
+  stubObjectUrls(() => 'blob:preview')
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function photo(tag: string): ProcessedImage {
-  return {
-    blob: new Blob([tag], { type: 'image/jpeg' }),
-    thumb: new Blob([`t${tag}`], { type: 'image/jpeg' }),
-    hash: `hash-${tag}`,
+const photo = (tag: string): ProcessedImage =>
+  processedPhoto(tag, {
     width: 10,
     height: 10,
     takenAt: new Date().toISOString(),
-  }
-}
+  })
 
 async function addGlaze(
   name: string,
   extra: { cone?: string; notes?: string; color?: string } = {},
 ) {
-  const id = newId()
-  await db.glazes.add({ id, name, color: '#D8C7A6', ...extra })
-  return id
+  return (await seedGlaze(name, extra)).id
 }
 
 async function glazedPiece(name: string, glazeId: string) {
