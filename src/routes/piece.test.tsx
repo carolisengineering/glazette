@@ -1,16 +1,14 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { db, newId } from '../db/db'
-import {
-  addStageEntry,
-  createPiece,
-  ensureDefaults,
-  markLost,
-  softDelete,
-} from '../db/ops'
+import { addStageEntry, createPiece, markLost, softDelete } from '../db/ops'
 import { type ProcessedImage, processImage } from '../photos/process'
 import { setSinkForTests } from '../telemetry/telemetry'
+import { resetAppDb } from '../test/appDb'
+import { recordEvents } from '../test/events'
+import { processedPhoto } from '../test/photos'
 import { renderRoute } from '../test/renderRoute'
+import { seedGlaze } from '../test/seed'
 
 // Stored blobs don't survive fake-indexeddb as real Blobs, so expose which photo each image shows.
 // Tests call these to say a photo finished loading.
@@ -36,24 +34,17 @@ vi.mock('../photos/process', async (importOriginal) => ({
 }))
 
 /** What processImage returns for a picked file. */
-const picked: ProcessedImage = {
-  blob: new Blob(['new'], { type: 'image/jpeg' }),
-  thumb: new Blob(['tnew'], { type: 'image/jpeg' }),
+const picked = processedPhoto('new', {
   width: 10,
   height: 10,
-  hash: 'hash-new',
   takenAt: '2026-11-04T10:00:00.000Z',
-}
+})
 
 beforeEach(async () => {
   shown.length = 0
-  await db.delete()
-  await db.open()
-  await ensureDefaults()
+  await resetAppDb()
   vi.mocked(processImage).mockReset()
   vi.mocked(processImage).mockResolvedValue(picked)
-  URL.createObjectURL = vi.fn(() => `blob:${crypto.randomUUID()}`)
-  URL.revokeObjectURL = vi.fn()
 })
 
 afterEach(() => {
@@ -62,33 +53,15 @@ afterEach(() => {
   setSinkForTests(undefined)
 })
 
-function captureEvents() {
-  const events: Array<[string, Record<string, unknown>]> = []
-  setSinkForTests({
-    capture: (n, p) => events.push([n, p]),
-    identify: () => {},
-    reset: () => {},
-    register: () => {},
-    captureException: () => {},
-  })
-  return events
-}
-
-function photo(tag: string): ProcessedImage {
-  return {
-    blob: new Blob([tag], { type: 'image/jpeg' }),
-    thumb: new Blob([`t${tag}`], { type: 'image/jpeg' }),
-    hash: `hash-${tag}`,
+const photo = (tag: string): ProcessedImage =>
+  processedPhoto(tag, {
     width: 10,
     height: 10,
     takenAt: new Date().toISOString(),
-  }
-}
+  })
 
 async function addGlaze(name: string, cone?: string) {
-  const id = newId()
-  await db.glazes.add({ id, name, cone, color: '#D8C7A6' })
-  return id
+  return (await seedGlaze(name, { cone })).id
 }
 
 /** A piece that went through glazed and fired, with a photo on each. */
@@ -908,7 +881,7 @@ test('deleting a piece reports piece_deleted', async () => {
   await userEvent.click(
     await screen.findByRole('button', { name: 'Delete piece' }),
   )
-  const events = captureEvents()
+  const events = recordEvents()
   await userEvent.click(
     within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }),
   )
@@ -920,7 +893,7 @@ test('marking lost reports piece_lost', async () => {
   const id = await createPiece({ name: 'Mug' })
   renderRoute(`/piece/${id}`)
   const button = await screen.findByRole('button', { name: 'Mark as lost' })
-  const events = captureEvents()
+  const events = recordEvents()
   await userEvent.click(button)
   await waitFor(() =>
     expect(events).toContainEqual(['piece_lost', { lost: true }]),
@@ -931,7 +904,7 @@ test('a notes save reports piece_edited only when the text changed', async () =>
   const id = await createPiece({ name: 'Mug' })
   renderRoute(`/piece/${id}`)
   const notes = await screen.findByRole('textbox', { name: 'Notes' })
-  const events = captureEvents()
+  const events = recordEvents()
   await userEvent.click(notes)
   await userEvent.tab()
   expect(events).toEqual([])
@@ -943,7 +916,7 @@ test('a notes save reports piece_edited only when the text changed', async () =>
 })
 
 test('reports piece_opened for a piece without a photo', async () => {
-  const events = captureEvents()
+  const events = recordEvents()
   const id = await createPiece({ name: 'Bare' })
   renderRoute(`/piece/${id}`)
   await screen.findByRole('heading', { name: 'Bare' })
@@ -956,7 +929,7 @@ test('reports piece_opened for a piece without a photo', async () => {
 })
 
 test('piece_opened is sent when the hero photo shows within 10 seconds', async () => {
-  const events = captureEvents()
+  const events = recordEvents()
   const id = await createPiece({ name: 'Quick', photo: photo('q') })
   renderRoute(`/piece/${id}`)
   await screen.findByRole('heading', { name: 'Quick' })
@@ -968,7 +941,7 @@ test('piece_opened is sent when the hero photo shows within 10 seconds', async (
 })
 
 test('piece_opened is not sent when the hero photo shows after 10 seconds', async () => {
-  const events = captureEvents()
+  const events = recordEvents()
   const id = await createPiece({ name: 'Slow', photo: photo('s') })
   renderRoute(`/piece/${id}`)
   await screen.findByRole('heading', { name: 'Slow' })
@@ -980,7 +953,7 @@ test('piece_opened is not sent when the hero photo shows after 10 seconds', asyn
 })
 
 test('piece_opened is not sent when the hero photo never loads', async () => {
-  const events = captureEvents()
+  const events = recordEvents()
   const id = await createPiece({ name: 'Stuck', photo: photo('x') })
   renderRoute(`/piece/${id}`)
   await screen.findByRole('heading', { name: 'Stuck' })
@@ -1173,7 +1146,7 @@ test('adding a photo reports piece_edited photo', async () => {
   const id = await pieceWithBareTrim()
   renderRoute(`/piece/${id}`)
   await screen.findByRole('heading', { name: 'Bare' })
-  const events = captureEvents()
+  const events = recordEvents()
   await userEvent.click(
     within(trimmedRow()).getByRole('button', { name: 'Add Trimmed photo' }),
   )
@@ -1369,7 +1342,7 @@ test("a later Glazed photo's step sheet edits the glazes the Glaze box shows", a
 
 test("changing glazes reports piece_edited glazes; leaving them alone doesn't", async () => {
   const id = await glazedPiece()
-  const events = captureEvents()
+  const events = recordEvents()
   renderRoute(`/piece/${id}`)
   await userEvent.click(await screen.findByRole('button', { name: 'Edit' }))
   let dialog = screen.getByRole('dialog', { name: 'Edit piece' })
@@ -1408,7 +1381,7 @@ test('saving only the name leaves the glazes alone, even ones that changed meanw
   const [layer] = await db.glazeApps.toArray()
   await act(() => db.glazeApps.update(layer.id, { dips: 3 }))
   const before = await db.glazeApps.toArray()
-  const events = captureEvents()
+  const events = recordEvents()
   await userEvent.type(
     within(dialog).getByRole('textbox', { name: 'Name' }),
     ' two',
@@ -1437,7 +1410,7 @@ async function bisquedPiece() {
 }
 
 test('plan glazes from the piece screen, then edit the plan', async () => {
-  const events = captureEvents()
+  const events = recordEvents()
   const id = await bisquedPiece()
   renderRoute(`/piece/${id}`)
   await userEvent.click(
