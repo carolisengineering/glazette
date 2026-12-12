@@ -6,6 +6,7 @@ import type {
   Glaze,
   GlazeApplication,
   Photo,
+  Piece,
   StageEntry,
 } from './types.ts'
 
@@ -20,6 +21,7 @@ export type Mismatch<Row, Reads> = {
 }[keyof Reads]
 export type Expect<T extends never> = T
 
+export type PieceReadsMatch = Expect<Mismatch<Piece, ServerReads['piece']>>
 export type EntryReadsMatch = Expect<Mismatch<StageEntry, ServerReads['entry']>>
 export type GlazeAppReadsMatch = Expect<
   Mismatch<GlazeApplication, ServerReads['glazeApp']>

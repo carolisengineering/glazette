@@ -501,6 +501,19 @@ test('reports one sync_records per record sync with its outcome', async () => {
   expect(reported[0][1].ms).toEqual(expect.any(Number))
 })
 
+test('sync_records carries the count of records this version could not use', async () => {
+  const events = captureEvents()
+  syncOnce.mockImplementation(async (_db, _t, _email, onUnusable) => {
+    onUnusable?.(2)
+    return 'done'
+  })
+  setAccount('carol@example.com')
+  await syncRecords()
+  const reported = events.filter(([n]) => n === 'sync_records')
+  expect(reported).toHaveLength(1)
+  expect(reported[0][1]).toMatchObject({ outcome: 'done', unusable: 2 })
+})
+
 test('a record sync that never ran because of sign-out reports nothing', async () => {
   const events = captureEvents()
   await syncRecords()

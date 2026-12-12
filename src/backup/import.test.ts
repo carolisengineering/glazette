@@ -1066,6 +1066,42 @@ test('an incoming step tombstone releases its photo when no other live step uses
   )
 })
 
+test('a backup row with an empty delete date deletes nothing', async () => {
+  await db.photos.add(photoRow('ph1', H1))
+  await quietly(db, () =>
+    db.entries.add({
+      id: 'e1',
+      pieceId: 'p1',
+      stage: 'thrown',
+      photoId: 'ph1',
+      updatedAt: T1,
+    }),
+  )
+  const zip = zipOf(
+    backup({
+      entries: [
+        {
+          id: 'e1',
+          pieceId: 'p1',
+          stage: 'thrown',
+          photoId: 'ph1',
+          updatedAt: T3,
+          deletedAt: '',
+        },
+      ],
+      photos: [photoMeta('ph1', H1)],
+    }),
+    [H1],
+  )
+
+  await importZip(zip)
+
+  const step = await db.entries.get('e1')
+  expect(step?.deletedAt).toBeUndefined()
+  expect(step?.dirty).toBeUndefined()
+  expect((await db.photos.get('ph1'))?.deletedAt).toBeUndefined()
+})
+
 test('an incoming step tombstone keeps a photo another live step still uses', async () => {
   await db.photos.add(photoRow('ph1', H1))
   await db.entries.bulkAdd([

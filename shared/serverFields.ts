@@ -3,6 +3,7 @@
 // against its own row types at compile time (src/db/serverFieldsCheck.ts),
 // so renaming one there fails the build instead of breaking cleanup.
 export interface ServerReads {
+  piece: { deletedAt?: string }
   entry: { pieceId: string; photoId?: string; deletedAt?: string }
   glazeApp: { pieceId: string; entryId: string; deletedAt?: string }
   glaze: { swatchPhotoId?: string; deletedAt?: string }

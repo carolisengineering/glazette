@@ -274,7 +274,7 @@ function deleteApplies(
   mine: { deletedAt?: string; updatedAt?: string } | undefined,
 ): boolean {
   return (
-    incoming.deletedAt !== undefined &&
+    !!incoming.deletedAt &&
     mine !== undefined &&
     !mine.deletedAt &&
     changedAt(incoming) > changedAt(mine)
