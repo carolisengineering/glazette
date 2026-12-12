@@ -1,9 +1,8 @@
+import { photoRow, T1, T2 } from '../test/rows'
 import { GlazetteDB } from './db'
 import { putBackSwatch } from './putBackSwatch'
 import type { Combo, Glaze, Photo } from './types'
 
-const T1 = '2026-01-01T00:00:00.000Z'
-const T2 = '2026-02-01T00:00:00.000Z'
 const FUTURE = '2999-01-01T00:00:00.000Z'
 
 let db: GlazetteDB
@@ -24,17 +23,13 @@ const glaze = (
   updatedAt: T1,
   ...extra,
 })
-const photo = (id: string, n: string, extra: Partial<Photo> = {}): Photo => ({
-  id,
-  hash: n.repeat(64),
-  width: 1,
-  height: 1,
-  takenAt: T1,
-  swatch: 1,
-  updatedAt: T1,
-  blob: new Blob(['x']),
-  ...extra,
-})
+const photo = (id: string, n: string, extra: Partial<Photo> = {}): Photo =>
+  photoRow(id, n.repeat(64), {
+    swatch: 1,
+    updatedAt: T1,
+    blob: new Blob(['x']),
+    ...extra,
+  })
 const combo = (extra: Partial<Combo> = {}): Combo => ({
   id: 'combo-1',
   layers: ['g1', 'g2'],
