@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { db } from '../db/db'
 import { upsertClay } from '../db/ops'
 import { notDeleted } from '../db/queries'
+import type { ClayChoice } from '../db/saves'
 import type { Clay, Piece } from '../db/types'
 
 export type Form = NonNullable<Piece['form']>
@@ -73,6 +74,12 @@ export function useClayPick(fallbackId?: string) {
     resolve: async (): Promise<string | undefined> => {
       if (!otherOpen) return clayId
       return otherName.trim() ? upsertClay(otherName) : (picked ?? fallbackId)
+    },
+    /** The same choice as `resolve()`, as data; writes nothing. */
+    choice: (): ClayChoice | undefined => {
+      if (otherOpen && otherName.trim()) return { newName: otherName }
+      const id = otherOpen ? (picked ?? fallbackId) : clayId
+      return id ? { id } : undefined
     },
   }
 }

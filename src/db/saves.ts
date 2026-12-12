@@ -2,14 +2,14 @@ import type { ProcessedImage } from '../photos/process'
 import { db } from './db'
 import { setGlazePlan } from './glazePlan'
 import { type GlazeRow, resolveGlazeRows } from './glazeRows'
-import { addStageEntry } from './ops'
+import { addStageEntry, updatePiece, upsertClay } from './ops'
 import {
   type PhotoSwap,
   type StepDetails,
   saveStepDetails,
   setStepGlazes,
 } from './stepEdits'
-import type { Stage } from './types'
+import type { Piece, Stage } from './types'
 
 /**
  * Saves a piece's glaze plan from editable rows, creating any typed glazes, in
@@ -97,6 +97,48 @@ export function saveStepEdit(
           )
         : false
       return { swap, glazesChanged }
+    },
+  )
+}
+
+/** A clay the user chose: an existing one, or a newly typed name to create. */
+export type ClayChoice = { id: string } | { newName: string }
+
+/**
+ * Saves a piece's name, form and clay, and (only when `glazes` is given) the
+ * glaze layers of its glaze step, creating any typed clay or glazes, in one
+ * transaction so a failed save leaves nothing behind. An absent name, form or
+ * clay clears that field. Returns whether the layers changed.
+ */
+export function savePieceEdit(input: {
+  pieceId: string
+  name?: string
+  form?: Piece['form']
+  clay?: ClayChoice
+  glazes?: { stepId: string; rows: GlazeRow[] }
+}): Promise<{ glazesChanged: boolean }> {
+  return db.transaction(
+    'rw',
+    [db.pieces, db.clays, db.entries, db.glazeApps, db.glazes, db.settings],
+    async () => {
+      const { clay, glazes } = input
+      const clayId = !clay
+        ? undefined
+        : 'id' in clay
+          ? clay.id
+          : await upsertClay(clay.newName)
+      await updatePiece(input.pieceId, {
+        name: input.name,
+        form: input.form,
+        clayId,
+      })
+      const glazesChanged = glazes
+        ? await setStepGlazes(
+            glazes.stepId,
+            await resolveGlazeRows(glazes.rows),
+          )
+        : false
+      return { glazesChanged }
     },
   )
 }
