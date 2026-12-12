@@ -1,12 +1,5 @@
-import Dexie from 'dexie'
 import { useEffect, useMemo, useState } from 'react'
-import {
-  type GlazeRow,
-  loadGlazeRows,
-  resolveGlazeRows,
-  savedForm,
-} from '../db/glazeRows'
-import { setStepGlazes } from '../db/stepEdits'
+import { type GlazeRow, loadGlazeRows, savedForm } from '../db/glazeRows'
 
 /**
  * A glaze step's layers as editable rows, for Edit piece and the step sheet.
@@ -44,21 +37,4 @@ export function useGlazeRows(stepId: string | undefined): {
     [rows, loaded],
   )
   return { rows, setRows, changed }
-}
-
-/**
- * Saves edited rows as a Glazed step's layers: matches or creates library
- * glazes, then makes the step's layers equal the rows. Returns whether any
- * layer changed. Runs only inside the caller's transaction (covering pieces,
- * entries, glazeApps, glazes and settings), so a failed save leaves no new
- * library glaze behind.
- */
-export async function saveGlazeRows(
-  stepId: string,
-  rows: GlazeRow[],
-): Promise<boolean> {
-  if (!Dexie.currentTransaction) {
-    throw new Error('saveGlazeRows must run inside a transaction')
-  }
-  return setStepGlazes(stepId, await resolveGlazeRows(rows))
 }
