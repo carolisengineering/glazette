@@ -2,21 +2,15 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useAccount } from '../account/useAccount'
 import { db } from '../db/db'
-import {
-  addStageEntry,
-  createPiece,
-  ensureDefaults,
-  markLost,
-  softDelete,
-} from '../db/ops'
+import { addStageEntry, createPiece, markLost, softDelete } from '../db/ops'
 import { setSinkForTests } from '../telemetry/telemetry'
+import { resetAppDb } from '../test/appDb'
+import { recordEvents } from '../test/events'
 import { renderRoute } from '../test/renderRoute'
 import { resetStartupForTests } from './shelf'
 
 beforeEach(async () => {
-  await db.delete()
-  await db.open()
-  await ensureDefaults()
+  await resetAppDb()
 })
 
 const daysAgo = (n: number) =>
@@ -461,14 +455,7 @@ describe('account button', () => {
 })
 
 test('reports startup once', async () => {
-  const events: Array<[string, Record<string, unknown>]> = []
-  setSinkForTests({
-    capture: (n, p) => events.push([n, p]),
-    identify: () => {},
-    reset: () => {},
-    register: () => {},
-    captureException: () => {},
-  })
+  const events = recordEvents()
   resetStartupForTests()
   try {
     await createPiece({ name: 'A' })
@@ -486,14 +473,7 @@ test('reports startup once', async () => {
 })
 
 test('reports no startup when the page first loaded on another screen', async () => {
-  const events: Array<[string, Record<string, unknown>]> = []
-  setSinkForTests({
-    capture: (n, p) => events.push([n, p]),
-    identify: () => {},
-    reset: () => {},
-    register: () => {},
-    captureException: () => {},
-  })
+  const events = recordEvents()
   resetStartupForTests()
   try {
     const id = await createPiece({ name: 'A' })
