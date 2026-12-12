@@ -9,6 +9,7 @@ import { quietly } from '../sync/track'
 import { fetchDeleted } from '../sync/transport'
 import { requestSync, syncRecords, useSync } from '../sync/useSync'
 import { track } from '../telemetry/telemetry'
+import { photoRow } from '../test/rows'
 import { AccountSheet } from './AccountSheet'
 import { RecentlyDeleted } from './RecentlyDeleted'
 import { useAccount } from './useAccount'
@@ -37,14 +38,8 @@ const piece = (id: string, extra: Partial<Piece> = {}): Piece => ({
   updatedAt: T,
   ...extra,
 })
-const photo = (id: string, extra: Partial<Photo> = {}): Photo => ({
-  id,
-  hash: HASH,
-  width: 1,
-  height: 1,
-  takenAt: T,
-  ...extra,
-})
+const photo = (id: string, extra: Partial<Photo> = {}): Photo =>
+  photoRow(id, HASH, { takenAt: T, ...extra })
 const item = (kind: 'piece' | 'photo', id: string): DeletedItem => ({
   kind,
   id,
