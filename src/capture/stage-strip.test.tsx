@@ -5,35 +5,27 @@ import { db } from '../db/db'
 import { setGlazePlan } from '../db/glazePlan'
 import * as ops from '../db/ops'
 import * as queries from '../db/queries'
-import { type ProcessedImage, processImage } from '../photos/process'
+import { processImage } from '../photos/process'
+import { resetAppDb } from '../test/appDb'
+import { photoFile, processedPhoto } from '../test/photos'
 import { renderRoute } from '../test/renderRoute'
+import { stageButton, uploadAndUsePhoto } from '../test/ui'
 import { useCaptureStore } from './store'
 
-const { addStageEntry, createPiece, ensureDefaults, upsertGlaze } = ops
+const { addStageEntry, createPiece, upsertGlaze } = ops
 
 vi.mock('../photos/process', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../photos/process')>()),
   processImage: vi.fn(),
 }))
 
-const processed: ProcessedImage = {
-  blob: new Blob(['full'], { type: 'image/jpeg' }),
-  thumb: new Blob(['thumb'], { type: 'image/jpeg' }),
-  width: 800,
-  height: 600,
-  hash: 'hash-1',
-  takenAt: '2026-10-30T09:00:00.000Z',
-}
+const processed = processedPhoto()
 
 beforeEach(async () => {
-  await db.delete()
-  await db.open()
-  await ensureDefaults()
+  await resetAppDb()
   useCaptureStore.getState().reset()
   vi.mocked(processImage).mockReset()
   vi.mocked(processImage).mockResolvedValue(processed)
-  URL.createObjectURL = vi.fn(() => `blob:${crypto.randomUUID()}`)
-  URL.revokeObjectURL = vi.fn()
 })
 
 afterEach(() => {
@@ -42,27 +34,18 @@ afterEach(() => {
 
 async function openStrip(pieceId: string) {
   const router = renderRoute(`/capture?pieceId=${pieceId}`)
-  await userEvent.upload(
-    await screen.findByTestId('capture-input'),
-    new File(['x'], 'a.jpg', { type: 'image/jpeg' }),
-  )
-  await userEvent.click(
-    await screen.findByRole('button', { name: 'Use photo' }),
-  )
+  await uploadAndUsePhoto(photoFile('a.jpg'))
   return router
 }
-
-const stageBtn = (name: string) =>
-  screen.getByRole('button', { name: new RegExp(`^${name}`) })
 
 test('a lost Thrown piece preselects Thrown and saves a photo without advancing', async () => {
   const id = await createPiece({ name: 'Mug' })
   await ops.markLost(id, true)
   await openStrip(id)
   await screen.findByRole('button', { name: 'Save photo' })
-  expect(stageBtn('Thrown')).toHaveAttribute('aria-pressed', 'true')
+  expect(stageButton('Thrown')).toHaveAttribute('aria-pressed', 'true')
   expect(screen.getByText('Adds a photo to Thrown')).toBeVisible()
-  expect(stageBtn('Trimmed')).toBeEnabled()
+  expect(stageButton('Trimmed')).toBeEnabled()
 })
 
 test('Close goes back to the piece when capture came from one', async () => {
@@ -78,10 +61,10 @@ test('stage strip preselects Trimmed for a Thrown piece and disables earlier sta
   const id = await createPiece({ name: 'Mug' })
   await openStrip(id)
   await screen.findByRole('button', { name: 'Save to Trimmed' })
-  expect(stageBtn('Trimmed')).toHaveAttribute('aria-pressed', 'true')
-  expect(stageBtn('Thrown')).toBeEnabled()
-  expect(stageBtn('Bisqued')).toBeEnabled()
-  expect(stageBtn('Fired')).toBeEnabled()
+  expect(stageButton('Trimmed')).toHaveAttribute('aria-pressed', 'true')
+  expect(stageButton('Thrown')).toBeEnabled()
+  expect(stageButton('Bisqued')).toBeEnabled()
+  expect(stageButton('Fired')).toBeEnabled()
   expect(screen.queryByRole('button', { name: 'Change' })).toBeNull()
 })
 
@@ -90,15 +73,15 @@ test('earlier stages are disabled once a piece has moved on', async () => {
   await addStageEntry({ pieceId: id, stage: 'trimmed' })
   await openStrip(id)
   await screen.findByRole('button', { name: 'Save to Bisqued' })
-  expect(stageBtn('Thrown')).toBeDisabled()
-  expect(stageBtn('Trimmed')).toBeEnabled()
+  expect(stageButton('Thrown')).toBeDisabled()
+  expect(stageButton('Trimmed')).toBeEnabled()
 })
 
 test('the current stage is selectable and labels the button Save photo', async () => {
   const id = await createPiece({ name: 'Mug' })
   await openStrip(id)
   await screen.findByRole('button', { name: 'Save to Trimmed' })
-  await userEvent.click(stageBtn('Thrown'))
+  await userEvent.click(stageButton('Thrown'))
   expect(screen.getByRole('button', { name: 'Save photo' })).toBeVisible()
 })
 
@@ -107,9 +90,9 @@ test('a fired piece allows only Fired', async () => {
   await addStageEntry({ pieceId: id, stage: 'fired' })
   await openStrip(id)
   await screen.findByRole('button', { name: 'Save photo' })
-  expect(stageBtn('Fired')).toHaveAttribute('aria-pressed', 'true')
+  expect(stageButton('Fired')).toHaveAttribute('aria-pressed', 'true')
   for (const s of ['Thrown', 'Trimmed', 'Bisqued', 'Glazed']) {
-    expect(stageBtn(s)).toBeDisabled()
+    expect(stageButton(s)).toBeDisabled()
   }
 })
 
@@ -120,13 +103,13 @@ test('Bisqued note is prefilled with "Cone 6" and a user-edited note survives st
   const note = screen.getByLabelText('Note · optional')
   expect(note).toHaveValue('')
   expect(note).toHaveAttribute('placeholder', 'Handle attached, foot trimmed')
-  await userEvent.click(stageBtn('Bisqued'))
+  await userEvent.click(stageButton('Bisqued'))
   expect(note).toHaveValue('Cone 6')
-  await userEvent.click(stageBtn('Fired'))
+  await userEvent.click(stageButton('Fired'))
   expect(note).toHaveValue('Cone 6 oxidation')
   await userEvent.clear(note)
   await userEvent.type(note, 'my note')
-  await userEvent.click(stageBtn('Bisqued'))
+  await userEvent.click(stageButton('Bisqued'))
   expect(note).toHaveValue('my note')
 })
 
@@ -153,7 +136,7 @@ test('selecting Glazed shows glaze rows; saving writes the GlazeApplications in 
   const router = await openStrip(id)
   await screen.findByRole('button', { name: 'Save to Trimmed' })
   expect(screen.queryByLabelText('Glaze 1')).toBeNull()
-  await userEvent.click(stageBtn('Glazed'))
+  await userEvent.click(stageButton('Glazed'))
   await userEvent.click(screen.getByRole('button', { name: 'Celadon' }))
   await userEvent.type(screen.getByLabelText('Dips for glaze 1'), '2')
   await userEvent.selectOptions(
@@ -205,7 +188,7 @@ test('a typed name matching an existing glaze case-insensitively reuses it', asy
   const celadon = await upsertGlaze({ name: 'Celadon', color: '#9DBBAA' })
   const router = await openStrip(id)
   await screen.findByRole('button', { name: 'Save to Trimmed' })
-  await userEvent.click(stageBtn('Glazed'))
+  await userEvent.click(stageButton('Glazed'))
   await userEvent.type(screen.getByLabelText('Glaze 1'), 'CELADON')
   await userEvent.click(screen.getByRole('button', { name: 'Save to Glazed' }))
   await waitFor(() =>
@@ -268,7 +251,7 @@ test('a failed save leaves no new glazes behind', async () => {
   const id = await createPiece({ name: 'Mug' })
   const router = await openStrip(id)
   await screen.findByRole('button', { name: 'Save to Trimmed' })
-  await userEvent.click(stageBtn('Glazed'))
+  await userEvent.click(stageButton('Glazed'))
   await userEvent.type(screen.getByLabelText('Glaze 1'), 'Celadon')
   await userEvent.click(
     screen.getByRole('button', { name: '+ add another glaze' }),
@@ -286,7 +269,7 @@ test('a failed save leaves no new glazes behind', async () => {
 async function openGlazedRows(id: string) {
   const router = await openStrip(id)
   await screen.findByRole('button', { name: 'Save to Trimmed' })
-  await userEvent.click(stageBtn('Glazed'))
+  await userEvent.click(stageButton('Glazed'))
   return router
 }
 
@@ -402,7 +385,7 @@ test('without a photo, the current stage labels the button Save', async () => {
   const id = await createPiece({ name: 'Mug' })
   await openNoPhotoStrip(id)
   await screen.findByRole('button', { name: 'Save to Trimmed' })
-  await userEvent.click(stageBtn('Thrown'))
+  await userEvent.click(stageButton('Thrown'))
   expect(screen.getByRole('button', { name: 'Save' })).toBeVisible()
 })
 
@@ -455,8 +438,8 @@ test('stage buttons are disabled while a save is in flight', async () => {
   await userEvent.click(
     await screen.findByRole('button', { name: 'Save to Trimmed' }),
   )
-  await waitFor(() => expect(stageBtn('Thrown')).toBeDisabled())
-  expect(stageBtn('Trimmed')).toBeDisabled()
+  await waitFor(() => expect(stageButton('Thrown')).toBeDisabled())
+  expect(stageButton('Trimmed')).toBeDisabled()
   release()
 })
 
