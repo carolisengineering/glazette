@@ -3,15 +3,19 @@ import userEvent from '@testing-library/user-event'
 import { SAVE_ERROR } from '../components/useToast'
 import { db } from '../db/db'
 import * as ops from '../db/ops'
-import { createPiece, ensureDefaults, softDelete } from '../db/ops'
+import { createPiece, softDelete } from '../db/ops'
 import * as queries from '../db/queries'
 import {
   type ProcessedImage,
   processImage,
   UnsupportedImageError,
 } from '../photos/process'
-import { setSinkForTests, type TelemetrySink } from '../telemetry/telemetry'
+import { setSinkForTests } from '../telemetry/telemetry'
+import { resetAppDb } from '../test/appDb'
+import { eventsNamed, type RecordedEvent, recordEvents } from '../test/events'
+import { processedPhoto } from '../test/photos'
 import { renderRoute } from '../test/renderRoute'
+import { choosePhoto, stageButton } from '../test/ui'
 import { useCaptureStore } from './store'
 
 vi.mock('../photos/process', async (importOriginal) => ({
@@ -19,41 +23,20 @@ vi.mock('../photos/process', async (importOriginal) => ({
   processImage: vi.fn(),
 }))
 
-const processed: ProcessedImage = {
-  blob: new Blob(['full'], { type: 'image/jpeg' }),
-  thumb: new Blob(['thumb'], { type: 'image/jpeg' }),
-  width: 800,
-  height: 600,
-  hash: 'hash-1',
-  takenAt: '2026-10-30T09:00:00.000Z',
-}
-
-const file = () => new File(['x'], 'pot.jpg', { type: 'image/jpeg' })
+const processed = processedPhoto()
 
 let clickSpy: ReturnType<typeof vi.spyOn>
-let events: Array<[string, Record<string, unknown>]>
+let events: RecordedEvent[]
 
-const pieceLogged = () => events.filter(([n]) => n === 'piece_logged')
+const pieceLogged = () => eventsNamed(events, 'piece_logged')
 
 beforeEach(async () => {
-  await db.delete()
-  await db.open()
-  await ensureDefaults()
+  await resetAppDb()
   useCaptureStore.getState().reset()
   vi.mocked(processImage).mockReset()
   vi.mocked(processImage).mockResolvedValue(processed)
-  URL.createObjectURL = vi.fn(() => `blob:${crypto.randomUUID()}`)
-  URL.revokeObjectURL = vi.fn()
   clickSpy = vi.spyOn(HTMLInputElement.prototype, 'click')
-  events = []
-  const sink: TelemetrySink = {
-    capture: (n, p) => events.push([n, p]),
-    identify: () => {},
-    reset: () => {},
-    register: () => {},
-    captureException: () => {},
-  }
-  setSinkForTests(sink)
+  events = recordEvents()
 })
 
 afterEach(() => {
@@ -61,13 +44,8 @@ afterEach(() => {
   setSinkForTests(undefined)
 })
 
-async function chooseFile() {
-  const input = await screen.findByTestId('capture-input')
-  await userEvent.upload(input, file())
-}
-
 async function submitAsNewPiece() {
-  await chooseFile()
+  await choosePhoto()
   await userEvent.click(
     await screen.findByRole('button', { name: 'New piece' }),
   )
@@ -101,7 +79,7 @@ test('nothing opens on arrival; Add photo opens the library input, which offers 
 
 test('Retake clears the photo and reopens the file input', async () => {
   renderRoute('/capture')
-  await chooseFile()
+  await choosePhoto()
   const retake = await screen.findByRole('button', { name: 'Retake' })
   clickSpy.mockClear()
   await userEvent.click(retake)
@@ -114,7 +92,7 @@ test('Retake clears the photo and reopens the file input', async () => {
 test('unsupported image shows "This photo format isn\'t supported" and keeps the capture buttons', async () => {
   vi.mocked(processImage).mockRejectedValue(new UnsupportedImageError())
   renderRoute('/capture')
-  await chooseFile()
+  await choosePhoto()
   expect(
     await screen.findByText("This photo format isn't supported"),
   ).toBeVisible()
@@ -127,7 +105,7 @@ test('unsupported image shows "This photo format isn\'t supported" and keeps the
 test('any other processing error shows a generic message', async () => {
   vi.mocked(processImage).mockRejectedValue(new Error('boom'))
   renderRoute('/capture')
-  await chooseFile()
+  await choosePhoto()
   expect(
     await screen.findByText("Couldn't open this photo. Try again."),
   ).toBeVisible()
@@ -153,7 +131,7 @@ test('a createPiece failure shows a toast and stays on review', async () => {
 
 test('with a pieceId the toggle is hidden and Use photo creates no piece', async () => {
   renderRoute('/capture?pieceId=abc')
-  await chooseFile()
+  await choosePhoto()
   await userEvent.click(
     await screen.findByRole('button', { name: 'Use photo' }),
   )
@@ -165,7 +143,7 @@ test('with a pieceId the toggle is hidden and Use photo creates no piece', async
 
 test('leaving the screen resets the store', async () => {
   const router = renderRoute('/capture')
-  await chooseFile()
+  await choosePhoto()
   await screen.findByRole('button', { name: 'Use photo' })
   await act(() => router.navigate({ to: '/' }))
   expect(useCaptureStore.getState().photo).toBeUndefined()
@@ -179,7 +157,7 @@ test('a photo that finishes processing after leaving capture is dropped', async 
     }),
   )
   const router = renderRoute('/capture')
-  await chooseFile()
+  await choosePhoto()
   await act(() => router.navigate({ to: '/' }))
   await act(async () => resolve(processed))
   expect(useCaptureStore.getState().photo).toBeUndefined()
@@ -302,7 +280,7 @@ test('review defaults to New piece when there are no in-progress pieces, Update 
   const pressed = async (name: string) =>
     (await screen.findByRole('button', { name })).getAttribute('aria-pressed')
   renderRoute('/capture')
-  await chooseFile()
+  await choosePhoto()
   await waitFor(async () => expect(await pressed('New piece')).toBe('true'))
   expect(await pressed('Update')).toBe('false')
   cleanup()
@@ -310,7 +288,7 @@ test('review defaults to New piece when there are no in-progress pieces, Update 
   await createPiece({ name: 'Mug' })
   useCaptureStore.getState().reset()
   renderRoute('/capture')
-  await chooseFile()
+  await choosePhoto()
   await waitFor(async () => expect(await pressed('Update')).toBe('true'))
   expect(await pressed('New piece')).toBe('false')
 
@@ -326,7 +304,7 @@ test('review defaults to New piece when there are no in-progress pieces, Update 
 test('Close on review lands on the piece when capture came from one, and replaces the entry', async () => {
   const id = await createPiece({ name: 'Mug' })
   const router = renderRoute(`/capture?pieceId=${id}`)
-  await chooseFile()
+  await choosePhoto()
   await userEvent.click(await screen.findByRole('link', { name: 'Close' }))
   await waitFor(() =>
     expect(router.state.location.pathname).toBe(`/piece/${id}`),
@@ -338,7 +316,7 @@ test('Close on review lands on the piece when capture came from one, and replace
 
 test('Close on review lands on the shelf when capture started there', async () => {
   const router = renderRoute('/capture')
-  await chooseFile()
+  await choosePhoto()
   await userEvent.click(await screen.findByRole('link', { name: 'Close' }))
   await waitFor(() => expect(router.state.location.pathname).toBe('/'))
 })
@@ -346,7 +324,7 @@ test('Close on review lands on the shelf when capture started there', async () =
 test('Close on the stage strip lands on the shelf when the piece was picked after tapping + on the shelf', async () => {
   await createPiece({ name: 'Mug' })
   const router = renderRoute('/capture')
-  await chooseFile()
+  await choosePhoto()
   await userEvent.click(await screen.findByRole('button', { name: 'Update' }))
   await userEvent.click(screen.getByRole('button', { name: 'Use photo' }))
   await userEvent.click(
@@ -359,16 +337,13 @@ test('Close on the stage strip lands on the shelf when the piece was picked afte
   expect(router.state.location.pathname).not.toBe('/capture')
 })
 
-const stageBtn = (name: string) =>
-  screen.getByRole('button', { name: new RegExp(`^${name}`) })
-
 test('picking Bisqued on the details sheet restages the saved piece; the line reads "Saved to your shelf as Bisqued"', async () => {
   renderRoute('/capture')
   await submitAsNewPiece()
   await screen.findByText('Saved to your shelf as Thrown')
   expect(screen.getByText('Stage')).toBeVisible()
-  expect(stageBtn('Thrown')).toHaveAttribute('aria-pressed', 'true')
-  await userEvent.click(stageBtn('Bisqued'))
+  expect(stageButton('Thrown')).toHaveAttribute('aria-pressed', 'true')
+  await userEvent.click(stageButton('Bisqued'))
   await screen.findByText('Saved to your shelf as Bisqued')
   const live = (await db.entries.toArray()).filter((e) => !e.deletedAt)
   expect(live.map((e) => e.stage).sort()).toEqual([
@@ -386,10 +361,10 @@ test('a failed restage shows a toast and keeps the previous selection', async ()
   const spy = vi
     .spyOn(ops, 'restagePiece')
     .mockRejectedValueOnce(new Error('boom'))
-  await userEvent.click(stageBtn('Bisqued'))
+  await userEvent.click(stageButton('Bisqued'))
   spy.mockRestore()
   await screen.findByText(SAVE_ERROR)
-  expect(stageBtn('Thrown')).toHaveAttribute('aria-pressed', 'true')
+  expect(stageButton('Thrown')).toHaveAttribute('aria-pressed', 'true')
   expect(screen.getByText('Saved to your shelf as Thrown')).toBeVisible()
 })
 
@@ -398,7 +373,7 @@ test('details sheet with a photo at Fired saves glazes on the filled Glazed step
   await submitAsNewPiece()
   await screen.findByText('Saved to your shelf as Thrown')
   expect(screen.queryByLabelText('Glaze 1')).toBeNull()
-  await userEvent.click(stageBtn('Fired'))
+  await userEvent.click(stageButton('Fired'))
   await screen.findByText('Saved to your shelf as Fired')
   await userEvent.type(await screen.findByLabelText('Glaze 1'), 'Celadon')
   await clickDone()
@@ -421,7 +396,7 @@ test('details sheet without a photo saves nothing until Done, then writes the pi
   expect(await screen.findByText('New piece')).toBeVisible()
   expect(screen.getByText('No photo')).toBeVisible()
   expect(screen.queryByText(/Saved to your shelf/)).toBeNull()
-  await userEvent.click(stageBtn('Glazed'))
+  await userEvent.click(stageButton('Glazed'))
   await userEvent.type(screen.getByLabelText('Glaze 1'), 'Tenmoku')
   await userEvent.type(screen.getByPlaceholderText('Name it later'), 'Bowl')
   expect(await db.pieces.count()).toBe(0)
@@ -546,14 +521,14 @@ test('the stage picker and Done are disabled while a restage is in flight, and t
     return real(...a)
   })
   try {
-    await userEvent.click(stageBtn('Fired'))
-    expect(stageBtn('Bisqued')).toBeDisabled()
+    await userEvent.click(stageButton('Fired'))
+    expect(stageButton('Bisqued')).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled()
-    await userEvent.click(stageBtn('Bisqued'))
+    await userEvent.click(stageButton('Bisqued'))
     expect(spy).toHaveBeenCalledTimes(1)
     release()
     await screen.findByText('Saved to your shelf as Fired')
-    await waitFor(() => expect(stageBtn('Bisqued')).toBeEnabled())
+    await waitFor(() => expect(stageButton('Bisqued')).toBeEnabled())
     const live = (await db.entries.toArray()).filter((e) => !e.deletedAt)
     expect(live.map((e) => e.stage).sort()).toEqual([
       'bisqued',
@@ -571,7 +546,7 @@ test('the stage picker is disabled while Done is saving, so glazes land on the s
   renderRoute('/capture')
   await submitAsNewPiece()
   await screen.findByText('Saved to your shelf as Thrown')
-  await userEvent.click(stageBtn('Glazed'))
+  await userEvent.click(stageButton('Glazed'))
   await screen.findByText('Saved to your shelf as Glazed')
   await userEvent.type(await screen.findByLabelText('Glaze 1'), 'Celadon')
   const real = ops.addGlazesToPiece
@@ -589,8 +564,8 @@ test('the stage picker is disabled while Done is saving, so glazes land on the s
   try {
     await clickDone()
     await waitFor(() => expect(add).toHaveBeenCalled())
-    expect(stageBtn('Bisqued')).toBeDisabled()
-    await userEvent.click(stageBtn('Bisqued'))
+    expect(stageButton('Bisqued')).toBeDisabled()
+    await userEvent.click(stageButton('Bisqued'))
     expect(restage).not.toHaveBeenCalled()
     release()
     await waitFor(async () => expect(await db.glazeApps.count()).toBe(1))
@@ -706,7 +681,7 @@ test('camera-first: leaving while the piece is still saving reports it once it l
 test('on the pick sheet, Retake and New are disabled while "Save as a new piece" is saving', async () => {
   await createPiece({ name: 'Mug' })
   renderRoute('/capture')
-  await chooseFile()
+  await choosePhoto()
   await userEvent.click(await screen.findByRole('button', { name: 'Update' }))
   await userEvent.click(screen.getByRole('button', { name: 'Use photo' }))
   const newBtn = await screen.findByRole('button', {
