@@ -6,16 +6,16 @@ import { useModal } from '../components/useModal'
 import { usePhotoUrl } from '../components/usePhotoUrl'
 import { SAVE_ERROR, useToast } from '../components/useToast'
 import { fromDateInput, toDateInput } from '../db/dates'
-import { db } from '../db/db'
 import type { PlanLayerView } from '../db/queries'
+import { saveStepEdit } from '../db/saves'
 import { STAGE_LABEL } from '../db/stage'
-import { type PhotoSwap, saveStepDetails } from '../db/stepEdits'
+import type { PhotoSwap } from '../db/stepEdits'
 import type { StageEntry } from '../db/types'
 import type { ProcessedImage } from '../photos/process'
 import { usePhotoPicker } from '../photos/usePhotoPicker'
 import { track } from '../telemetry/telemetry'
 import { StartFromPlan } from './StartFromPlan'
-import { saveGlazeRows, useGlazeRows } from './useGlazeRows'
+import { useGlazeRows } from './useGlazeRows'
 
 interface Props {
   entry: StageEntry
@@ -82,32 +82,16 @@ export function StepSheet({
     if (saving || picker.processing) return
     setSaving(true)
     try {
-      // One transaction, so a failed save doesn't leave new library glazes behind.
-      const { swap, glazesChanged } = await db.transaction(
-        'rw',
-        [
-          db.pieces,
-          db.entries,
-          db.glazeApps,
-          db.glazes,
-          db.settings,
-          db.photos,
-          db.photoBytes,
-        ],
-        async () => {
-          const swap = await saveStepDetails({
-            entryId: entry.id,
-            note,
-            date: dateToSave(),
-            photo,
-          })
-          const glazesChanged =
-            glazesOn && glazes.rows && glazes.changed
-              ? await saveGlazeRows(glazesOn, glazes.rows)
-              : false
-          return { swap, glazesChanged }
-        },
-      )
+      const { swap, glazesChanged } = await saveStepEdit({
+        entryId: entry.id,
+        note,
+        date: dateToSave(),
+        photo,
+        glazes:
+          glazesOn && glazes.rows && glazes.changed
+            ? { stepId: glazesOn, rows: glazes.rows }
+            : undefined,
+      })
       track('piece_edited', { part: 'step' })
       if (glazesChanged) track('piece_edited', { part: 'glazes' })
       onSaved(swap)

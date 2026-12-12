@@ -7,8 +7,16 @@ import { usePhotoUrl } from '../components/usePhotoUrl'
 import { SAVE_ERROR, useToast } from '../components/useToast'
 import { fromDateInput } from '../db/dates'
 import { db } from '../db/db'
-import { addStageEntry, defaultNoteFor } from '../db/ops'
+import {
+  type GlazeRow,
+  isBlankRow,
+  isPlanRow,
+  newGlazeRow,
+  rowsFromPlan,
+} from '../db/glazeRows'
+import { defaultNoteFor } from '../db/ops'
 import { usePiecesQuery } from '../db/queries'
+import { logStage } from '../db/saves'
 import {
   dayCount,
   displayName,
@@ -18,10 +26,9 @@ import {
 } from '../db/stage'
 import type { Stage } from '../db/types'
 import type { ProcessedImage } from '../photos/process'
-import { type GlazeRow, GlazeRows, isBlankRow, newGlazeRow } from './GlazeRows'
+import { GlazeRows } from './GlazeRows'
 import { NoPhoto } from './NoPhoto'
 import type { ExitTarget } from './Review'
-import { isPlanRow, resolveGlazes, rowsFromPlan } from './resolveGlazes'
 import { StagePicker } from './StagePicker'
 
 interface Props {
@@ -126,31 +133,14 @@ export function StageStrip({ pieceId, photo, exit, onChangePiece }: Props) {
     inFlight.current = true
     setSaving(true)
     try {
-      // One transaction, so a failed save doesn't leave new library glazes behind.
-      await db.transaction(
-        'rw',
-        [
-          db.glazes,
-          db.entries,
-          db.glazeApps,
-          db.pieces,
-          db.photos,
-          db.photoBytes,
-        ],
-        async () => {
-          const glazes = showGlazes
-            ? await resolveGlazes(rows, settings?.defaultCone ?? '6')
-            : undefined
-          await addStageEntry({
-            pieceId,
-            stage,
-            photo,
-            date: photo ? undefined : fromDateInput(dateValue),
-            note: noteValue.trim() || undefined,
-            glazes,
-          })
-        },
-      )
+      await logStage({
+        pieceId,
+        stage,
+        photo,
+        date: photo ? undefined : fromDateInput(dateValue),
+        note: noteValue.trim() || undefined,
+        glazeRows: showGlazes ? rows : undefined,
+      })
       void navigate({
         to: '/piece/$id',
         params: { id: pieceId },

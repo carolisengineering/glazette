@@ -12,12 +12,12 @@ import {
 import { useModal } from '../components/useModal'
 import { SAVE_ERROR, useToast } from '../components/useToast'
 import { db } from '../db/db'
-import { updatePiece } from '../db/ops'
 import type { PlanLayerView } from '../db/queries'
+import { savePieceEdit } from '../db/saves'
 import type { Piece } from '../db/types'
 import { track } from '../telemetry/telemetry'
 import { StartFromPlan } from './StartFromPlan'
-import { saveGlazeRows, useGlazeRows } from './useGlazeRows'
+import { useGlazeRows } from './useGlazeRows'
 
 interface Props {
   piece: Piece
@@ -54,20 +54,16 @@ export function EditSheet({ piece, glazedStepId, plan, onClose }: Props) {
     if (saving) return
     setSaving(true)
     try {
-      // One transaction, so a failed save doesn't leave new clays or library glazes behind.
-      const glazesChanged = await db.transaction(
-        'rw',
-        [db.pieces, db.clays, db.entries, db.glazeApps, db.glazes, db.settings],
-        async () => {
-          await updatePiece(piece.id, {
-            name: name.trim() || undefined,
-            form: form ?? (piece.form === 'other' ? 'other' : undefined),
-            clayId: await clay.resolve(),
-          })
-          if (!glazedStepId || !glazes.rows || !glazes.changed) return false
-          return saveGlazeRows(glazedStepId, glazes.rows)
-        },
-      )
+      const { glazesChanged } = await savePieceEdit({
+        pieceId: piece.id,
+        name: name.trim() || undefined,
+        form: form ?? (piece.form === 'other' ? 'other' : undefined),
+        clay: clay.choice(),
+        glazes:
+          glazedStepId && glazes.rows && glazes.changed
+            ? { stepId: glazedStepId, rows: glazes.rows }
+            : undefined,
+      })
       track('piece_edited', { part: 'details' })
       if (glazesChanged) track('piece_edited', { part: 'glazes' })
       onClose()

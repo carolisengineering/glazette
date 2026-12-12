@@ -1,13 +1,12 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useId, useRef, useState } from 'react'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useModal } from '../components/useModal'
 import { SAVE_ERROR, useToast } from '../components/useToast'
 import { comboId, saveCombo } from '../db/combos'
 import { db } from '../db/db'
-import { upsertGlaze } from '../db/ops'
+import { ensureGlaze } from '../db/glazeLibrary'
 import { useLiveGlazes } from '../db/queries'
-import { DEFAULT_GLAZE_COLOR, DEFAULT_SETTINGS } from '../db/seed'
+import { saveTileCombo } from '../db/saves'
 import type { ProcessedImage } from '../photos/process'
 import type { SwatchImage } from '../photos/swatchImage'
 import { usePhotoPicker } from '../photos/usePhotoPicker'
@@ -64,7 +63,6 @@ export function AddCombos({ onClose, onSaved }: Props) {
   const busy = useRef(false)
 
   const glazes = useLiveGlazes()
-  const settings = useLiveQuery(() => db.settings.get('app'), [])
   const shownCombos = useShownCombos()
   const pieceChoices = useComboPhotoChoices()
   const savedTops = new Set(
@@ -85,13 +83,6 @@ export function AddCombos({ onClose, onSaved }: Props) {
     onClose()
   }
 
-  const addGlaze = (name: string) =>
-    upsertGlaze({
-      name,
-      cone: settings?.defaultCone ?? DEFAULT_SETTINGS.defaultCone,
-      color: DEFAULT_GLAZE_COLOR,
-    })
-
   const nameOf = (pick: GlazePick) =>
     'newName' in pick
       ? pick.newName
@@ -101,7 +92,8 @@ export function AddCombos({ onClose, onSaved }: Props) {
     if (busy.current) return
     busy.current = true
     try {
-      const id = 'newName' in pick ? await addGlaze(pick.newName) : pick.glazeId
+      const id =
+        'newName' in pick ? await ensureGlaze(pick.newName) : pick.glazeId
       setBucket({ id, name: nameOf(pick) })
       setStep({ kind: 'crop', photo })
     } catch {
@@ -119,16 +111,11 @@ export function AddCombos({ onClose, onSaved }: Props) {
     if (!bucket || busy.current) return
     busy.current = true
     try {
-      // A new glaze and its combo save together, or neither does.
-      const id = await db.transaction(
-        'rw',
-        [db.combos, db.glazes, db.photos, db.photoBytes],
-        async () => {
-          const top =
-            'newName' in pick ? await addGlaze(pick.newName) : pick.glazeId
-          return saveCombo([top, bucket.id], image)
-        },
-      )
+      const id = await saveTileCombo({
+        bottomId: bucket.id,
+        top: pick,
+        image,
+      })
       setSaved((s) => ({ count: s.count + 1, id }))
       setHint(
         `Saved ${nameOf(pick)} over ${bucket.name}. Move the square to the next tile.`,

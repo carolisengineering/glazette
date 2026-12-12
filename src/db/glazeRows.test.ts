@@ -1,7 +1,13 @@
-import { db } from '../db/db'
-import { setStepGlazes } from '../db/stepEdits'
 import { resetAppDb } from '../test/appDb'
-import { loadGlazeRows, resolveGlazes, rowsFromPlan } from './resolveGlazes'
+import { db } from './db'
+import {
+  loadGlazeRows,
+  newGlazeRow,
+  resolveGlazeRows,
+  rowsFromPlan,
+  savedForm,
+} from './glazeRows'
+import { setStepGlazes } from './stepEdits'
 
 beforeEach(async () => {
   await resetAppDb({ defaults: false })
@@ -78,7 +84,7 @@ test('a layer whose library glaze has not synced yet survives load, resolve and 
   const before = await db.glazeApps.toArray()
   const rows = await loadGlazeRows('e1')
   expect(rows[1]).toMatchObject({ glazeId: 'gMissing', name: '' })
-  const glazes = await resolveGlazes(rows, '6')
+  const glazes = await resolveGlazeRows(rows)
   expect(glazes.map((g) => g.glazeId)).toEqual(['gA', 'gMissing', 'gA'])
   expect(await setStepGlazes('e1', glazes)).toBe(false)
   expect(await db.glazeApps.toArray()).toEqual(before)
@@ -115,9 +121,45 @@ test('rowsFromPlan makes editable rows with stable keys', () => {
 })
 
 test('rows from a plan with an unsynced glaze resolve back to the same glazeId', async () => {
-  const out = await resolveGlazes(
+  const out = await resolveGlazeRows(
     rowsFromPlan([{ glazeId: 'gone', name: '', color: '#000000' }]),
-    '6',
   )
   expect(out).toMatchObject([{ glazeId: 'gone' }])
+})
+
+test('savedForm ignores keys, blank rows, case and spacing', () => {
+  const a = [{ key: '1', name: ' Celadon ', note: ' thick ' }, newGlazeRow()]
+  const b = [{ key: '2', name: 'celadon', note: 'thick' }]
+  expect(savedForm(a)).toBe(savedForm(b))
+  expect(savedForm([{ key: '1', name: 'Celadon', dips: 2 }])).not.toBe(
+    savedForm(b),
+  )
+  expect(savedForm(undefined)).toBe(savedForm([]))
+})
+
+test('a row that already has a glaze id is kept even with a blank name', async () => {
+  expect(
+    await resolveGlazeRows([{ key: '1', glazeId: 'g-remote', name: '' }]),
+  ).toEqual([
+    {
+      glazeId: 'g-remote',
+      dips: undefined,
+      method: undefined,
+      note: undefined,
+    },
+  ])
+  expect(await db.glazes.count()).toBe(0)
+})
+
+test('the same new name in two rows creates one glaze', async () => {
+  const resolved = await resolveGlazeRows([
+    { key: '1', name: ' Tenmoku ' },
+    { key: '2', name: 'tenmoku' },
+  ])
+  expect(resolved[0].glazeId).toBeDefined()
+  expect(resolved[0].glazeId).toBe(resolved[1].glazeId)
+  const matches = (await db.glazes.toArray()).filter(
+    (g) => g.name.trim().toLowerCase() === 'tenmoku',
+  )
+  expect(matches).toHaveLength(1)
 })

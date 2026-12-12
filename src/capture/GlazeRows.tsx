@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { PhotoImg } from '../components/PhotoImg'
 import { pill } from '../components/pill'
 import { useToast } from '../components/useToast'
+import { type GlazeRow, newGlazeRow, rowsAreBlank } from '../db/glazeRows'
 import { useLiveGlazes } from '../db/queries'
 import type { GlazeApplication } from '../db/types'
 import { type ComboView, comboStrips, useShownCombos } from '../glazes/combos'
@@ -14,24 +15,6 @@ import {
 import { centerCropStyle } from '../glazes/swatch'
 import { ComboBrowseSheet } from './ComboBrowseSheet'
 import { PastPiecesSheet } from './PastPiecesSheet'
-
-export interface GlazeRow {
-  /** Stable React key; not saved. */
-  key: string
-  glazeId?: string
-  name: string
-  dips?: number
-  method?: GlazeApplication['method']
-  note?: string
-}
-
-/** A row with no glaze picked and no name typed. */
-export const isBlankRow = (row: GlazeRow): boolean =>
-  !row.glazeId && !row.name.trim()
-
-/** Whether every row is blank, so a plan can replace them without losing anything. */
-export const rowsAreBlank = (rows: GlazeRow[]): boolean =>
-  rows.every(isBlankRow)
 
 interface Props {
   value: GlazeRow[]
@@ -50,11 +33,6 @@ const METHODS: NonNullable<GlazeApplication['method']>[] = [
 const label = 'text-[13px] font-semibold tracking-[0.08em] text-muted uppercase'
 const input =
   'h-12 min-w-0 rounded-2xl border border-border bg-surface px-4 text-[16px] text-ink placeholder:text-[#6b7580]'
-
-export const newGlazeRow = (): GlazeRow => ({
-  key: crypto.randomUUID(),
-  name: '',
-})
 
 /** The ordered glaze list for a Glazed photo: first layer on top. */
 export function GlazeRows({ value, onChange, pieceId }: Props) {

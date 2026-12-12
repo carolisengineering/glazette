@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import type { GlazeRow } from '../capture/GlazeRows'
 import { db } from '../db/db'
+import type { GlazeRow } from '../db/glazeRows'
 import { layerDetails } from '../db/layerDetails'
 import { buildPieceViews, type PieceView } from '../db/queries'
 import { nameKey } from '../db/rowChecks'

@@ -1,5 +1,4 @@
-import { type GlazeRow, rowsAreBlank } from '../capture/GlazeRows'
-import { rowsFromPlan } from '../capture/resolveGlazes'
+import { type GlazeRow, rowsAreBlank, rowsFromPlan } from '../db/glazeRows'
 import type { PlanLayerView } from '../db/queries'
 
 interface Props {

@@ -11,21 +11,16 @@ import {
 } from '../components/PieceFields'
 import { usePhotoUrl } from '../components/usePhotoUrl'
 import { SAVE_ERROR, useToast } from '../components/useToast'
-import { db } from '../db/db'
-import {
-  addGlazesToPiece,
-  createPiece,
-  restagePiece,
-  updatePiece,
-} from '../db/ops'
+import { type GlazeRow, newGlazeRow } from '../db/glazeRows'
+import { restagePiece } from '../db/ops'
 import { liveDefaultClayId } from '../db/queries'
+import { finishNewPiece } from '../db/saves'
 import { STAGE_LABEL } from '../db/stage'
 import type { Stage } from '../db/types'
 import type { ProcessedImage } from '../photos/process'
 import { track } from '../telemetry/telemetry'
-import { type GlazeRow, GlazeRows, newGlazeRow } from './GlazeRows'
+import { GlazeRows } from './GlazeRows'
 import { NoPhoto } from './NoPhoto'
-import { resolveGlazes } from './resolveGlazes'
 import { StagePicker } from './StagePicker'
 
 interface Props {
@@ -57,7 +52,6 @@ export function NewPieceSheet({
     async () => ({ clayId: await liveDefaultClayId() }),
     [],
   )
-  const settings = useLiveQuery(() => db.settings.get('app'), [])
   const [name, setName] = useState('')
   const [form, setForm] = useState<Form>()
   const clay = useClayPick(defaults?.clayId)
@@ -123,41 +117,14 @@ export function NewPieceSheet({
     if (saving || restaging.current) return
     setSaving(true)
     try {
-      const trimmed = name.trim()
-      const clayId = await clay.resolve()
-      // One transaction, so a failed save doesn't leave new library glazes behind.
-      await db.transaction(
-        'rw',
-        [
-          db.glazes,
-          db.entries,
-          db.glazeApps,
-          db.pieces,
-          db.photos,
-          db.photoBytes,
-        ],
-        async () => {
-          const glazes = showGlazes
-            ? await resolveGlazes(rows, settings?.defaultCone ?? '6')
-            : []
-          if (pieceId) {
-            const patch: Parameters<typeof updatePiece>[1] = {}
-            if (trimmed) patch.name = trimmed
-            if (form) patch.form = form
-            if (clayId) patch.clayId = clayId
-            await updatePiece(pieceId, patch)
-            await addGlazesToPiece(pieceId, glazes)
-          } else {
-            await createPiece({
-              stage,
-              name: trimmed || undefined,
-              form,
-              clayId,
-              glazes,
-            })
-          }
-        },
-      )
+      await finishNewPiece({
+        pieceId,
+        stage,
+        name: name.trim() || undefined,
+        form,
+        clay: clay.choice(),
+        glazeRows: showGlazes ? rows : undefined,
+      })
       onDone()
     } catch {
       showToast(SAVE_ERROR)
