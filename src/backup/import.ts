@@ -158,7 +158,8 @@ async function merge(json: BackupJson, files: Unzipped): Promise<ImportResult> {
     count,
   )
   // A swatch lost to sync remembers its glaze or combo by id; follow both to
-  // the ids here.
+  // the ids here. A live photo has no swatch place, as when sync pulls one: a
+  // stale one an older version left would list it as lost once deleted.
   const comboIds = new Map(
     (json.combos ?? []).map((c) => [
       c.id,
@@ -166,15 +167,26 @@ async function merge(json: BackupJson, files: Unzipped): Promise<ImportResult> {
     ]),
   )
   const photos = await mergePhotos(
-    json.photos.map((p) => ({
-      ...p,
-      ...(p.lastGlazeId && {
-        lastGlazeId: glazes.idMap.get(p.lastGlazeId) ?? p.lastGlazeId,
-      }),
-      ...(p.lastComboId && {
-        lastComboId: comboIds.get(p.lastComboId) ?? p.lastComboId,
-      }),
-    })),
+    json.photos.map((p) => {
+      if (!p.deletedAt) {
+        const {
+          lastGlazeId: _glaze,
+          lastComboId: _combo,
+          lastColor: _color,
+          ...live
+        } = p
+        return live
+      }
+      return {
+        ...p,
+        ...(p.lastGlazeId && {
+          lastGlazeId: glazes.idMap.get(p.lastGlazeId) ?? p.lastGlazeId,
+        }),
+        ...(p.lastComboId && {
+          lastComboId: comboIds.get(p.lastComboId) ?? p.lastComboId,
+        }),
+      }
+    }),
     files,
     count,
   )

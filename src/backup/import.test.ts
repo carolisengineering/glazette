@@ -1129,6 +1129,38 @@ test('an incoming photo tombstone clears an old swatch place on the local photo'
   expect(row?.lastColor).toBeUndefined()
 })
 
+test('a restored live photo drops an old swatch place and keeps its step place', async () => {
+  const zip = zipOf(
+    backup({
+      photos: [
+        {
+          ...photoMeta('ph1', H1),
+          lastPieceId: 'p1',
+          lastEntryId: 'e1',
+          lastStage: 'thrown',
+          lastGlazeId: 'g1',
+          lastComboId: 'c1',
+          lastColor: '#112233',
+        },
+      ],
+    }),
+    [H1],
+  )
+
+  await importZip(zip)
+
+  const row = await db.photos.get('ph1')
+  expect(row?.deletedAt).toBeUndefined()
+  expect(row).toMatchObject({
+    lastPieceId: 'p1',
+    lastEntryId: 'e1',
+    lastStage: 'thrown',
+  })
+  expect(row?.lastGlazeId).toBeUndefined()
+  expect(row?.lastComboId).toBeUndefined()
+  expect(row?.lastColor).toBeUndefined()
+})
+
 test('an incoming photo tombstone does not delete a local photo a live step uses', async () => {
   await db.photos.add(photoRow('local-ph', H1))
   await db.entries.add({
