@@ -1,16 +1,11 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { db } from '../db/db'
+import { photoRow } from '../test/rows'
 import { quietly } from './track'
 import { countWaiting, usePhotosWaiting } from './useWaiting'
 
-const photo = (id: string, extra = {}) => ({
-  id,
-  hash: id,
-  width: 1,
-  height: 1,
-  takenAt: '2026-11-08T00:00:00.000Z',
-  ...extra,
-})
+const photo = (id: string, extra = {}) =>
+  photoRow(id, id, { takenAt: '2026-11-08T00:00:00.000Z', ...extra })
 
 beforeEach(async () => {
   await quietly(db, async () => {
