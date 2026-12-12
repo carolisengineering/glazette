@@ -12,11 +12,11 @@ import {
   isBlankRow,
   isPlanRow,
   newGlazeRow,
-  resolveGlazeRows,
   rowsFromPlan,
 } from '../db/glazeRows'
-import { addStageEntry, defaultNoteFor } from '../db/ops'
+import { defaultNoteFor } from '../db/ops'
 import { usePiecesQuery } from '../db/queries'
+import { logStage } from '../db/saves'
 import {
   dayCount,
   displayName,
@@ -133,30 +133,14 @@ export function StageStrip({ pieceId, photo, exit, onChangePiece }: Props) {
     inFlight.current = true
     setSaving(true)
     try {
-      // One transaction, so a failed save doesn't leave new library glazes behind.
-      await db.transaction(
-        'rw',
-        [
-          db.glazes,
-          db.settings,
-          db.entries,
-          db.glazeApps,
-          db.pieces,
-          db.photos,
-          db.photoBytes,
-        ],
-        async () => {
-          const glazes = showGlazes ? await resolveGlazeRows(rows) : undefined
-          await addStageEntry({
-            pieceId,
-            stage,
-            photo,
-            date: photo ? undefined : fromDateInput(dateValue),
-            note: noteValue.trim() || undefined,
-            glazes,
-          })
-        },
-      )
+      await logStage({
+        pieceId,
+        stage,
+        photo,
+        date: photo ? undefined : fromDateInput(dateValue),
+        note: noteValue.trim() || undefined,
+        glazeRows: showGlazes ? rows : undefined,
+      })
       void navigate({
         to: '/piece/$id',
         params: { id: pieceId },

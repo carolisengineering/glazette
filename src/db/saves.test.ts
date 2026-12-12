@@ -1,9 +1,11 @@
 import { resetAppDb } from '../test/appDb'
+import { processedPhoto } from '../test/photos'
 import { seedGlaze } from '../test/seed'
 import { db } from './db'
 import * as glazePlan from './glazePlan'
+import * as ops from './ops'
 import { createPiece, softDelete } from './ops'
-import { savePlan } from './saves'
+import { logStage, savePlan } from './saves'
 
 beforeEach(() => resetAppDb())
 afterEach(() => vi.restoreAllMocks())
@@ -49,4 +51,62 @@ test('savePlan with the same plan again reports no change', async () => {
   const rows = [{ key: '1', name: 'Tenmoku' }]
   await savePlan(pieceId, rows)
   expect(await savePlan(pieceId, rows)).toBe(false)
+})
+
+test('logStage adds a Glazed step with a photo, a library glaze and a newly typed one', async () => {
+  const celadon = await seedGlaze('Celadon')
+  const pieceId = await createPiece({ name: 'Mug' })
+  const entryId = await logStage({
+    pieceId,
+    stage: 'glazed',
+    photo: processedPhoto('g'),
+    note: 'two coats',
+    glazeRows: [
+      { key: '1', glazeId: celadon.id, name: 'Celadon' },
+      { key: '2', name: 'Tenmoku' },
+    ],
+  })
+  const entry = await db.entries.get(entryId)
+  expect(entry).toMatchObject({ pieceId, stage: 'glazed', note: 'two coats' })
+  expect(entry?.photoId).toBeDefined()
+  const layers = await db.glazeApps
+    .where('entryId')
+    .equals(entryId)
+    .sortBy('order')
+  const tenmoku = (await db.glazes.toArray()).find((g) => g.name === 'Tenmoku')
+  expect(layers.map((l) => l.glazeId)).toEqual([celadon.id, tenmoku?.id])
+})
+
+test('logStage without glaze rows adds the step and no layers', async () => {
+  const pieceId = await createPiece({ name: 'Mug' })
+  const entryId = await logStage({
+    pieceId,
+    stage: 'trimmed',
+    date: '2026-11-02T12:00:00.000Z',
+  })
+  expect(await db.entries.get(entryId)).toMatchObject({
+    stage: 'trimmed',
+    date: '2026-11-02T12:00:00.000Z',
+  })
+  expect(await db.glazeApps.count()).toBe(0)
+})
+
+test('logStage that fails leaves no step, no photo and no new glaze', async () => {
+  const pieceId = await createPiece({ name: 'Mug' })
+  const before = {
+    glazes: await db.glazes.count(),
+    entries: await db.entries.count(),
+  }
+  vi.spyOn(ops, 'addStageEntry').mockRejectedValueOnce(new Error('quota'))
+  await expect(
+    logStage({
+      pieceId,
+      stage: 'glazed',
+      photo: processedPhoto('g'),
+      glazeRows: [{ key: '1', name: 'Tenmoku' }],
+    }),
+  ).rejects.toThrow('quota')
+  expect(await db.glazes.count()).toBe(before.glazes)
+  expect(await db.entries.count()).toBe(before.entries)
+  expect(await db.photos.count()).toBe(0)
 })

@@ -150,3 +150,16 @@ test('a row that already has a glaze id is kept even with a blank name', async (
   ])
   expect(await db.glazes.count()).toBe(0)
 })
+
+test('the same new name in two rows creates one glaze', async () => {
+  const resolved = await resolveGlazeRows([
+    { key: '1', name: ' Tenmoku ' },
+    { key: '2', name: 'tenmoku' },
+  ])
+  expect(resolved[0].glazeId).toBeDefined()
+  expect(resolved[0].glazeId).toBe(resolved[1].glazeId)
+  const matches = (await db.glazes.toArray()).filter(
+    (g) => g.name.trim().toLowerCase() === 'tenmoku',
+  )
+  expect(matches).toHaveLength(1)
+})
