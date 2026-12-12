@@ -1104,6 +1104,63 @@ test('an incoming photo tombstone applies to a local photo with the same hash th
   )
 })
 
+test('an incoming photo tombstone clears an old swatch place on the local photo', async () => {
+  await db.photos.add({
+    ...photoRow('local-ph', H1),
+    lastGlazeId: 'g1',
+    lastComboId: 'c1',
+    lastColor: '#112233',
+  })
+  const zip = zipOf(
+    backup({
+      photos: [
+        { ...photoMeta('ph1', H1), deletedAt: '2026-11-04T09:00:00.000Z' },
+      ],
+    }),
+    [H1],
+  )
+
+  await importZip(zip)
+
+  const row = await db.photos.get('local-ph')
+  expect(row?.deletedAt).toBe('2026-11-04T09:00:00.000Z')
+  expect(row?.lastGlazeId).toBeUndefined()
+  expect(row?.lastComboId).toBeUndefined()
+  expect(row?.lastColor).toBeUndefined()
+})
+
+test('a restored live photo drops an old swatch place and keeps its step place', async () => {
+  const zip = zipOf(
+    backup({
+      photos: [
+        {
+          ...photoMeta('ph1', H1),
+          lastPieceId: 'p1',
+          lastEntryId: 'e1',
+          lastStage: 'thrown',
+          lastGlazeId: 'g1',
+          lastComboId: 'c1',
+          lastColor: '#112233',
+        },
+      ],
+    }),
+    [H1],
+  )
+
+  await importZip(zip)
+
+  const row = await db.photos.get('ph1')
+  expect(row?.deletedAt).toBeUndefined()
+  expect(row).toMatchObject({
+    lastPieceId: 'p1',
+    lastEntryId: 'e1',
+    lastStage: 'thrown',
+  })
+  expect(row?.lastGlazeId).toBeUndefined()
+  expect(row?.lastComboId).toBeUndefined()
+  expect(row?.lastColor).toBeUndefined()
+})
+
 test('an incoming photo tombstone does not delete a local photo a live step uses', async () => {
   await db.photos.add(photoRow('local-ph', H1))
   await db.entries.add({
@@ -1601,4 +1658,56 @@ test("restoring rejects a combo row that isn't valid", async () => {
     ).rejects.toBeInstanceOf(NotABackupError)
   }
   expect(await db.combos.count()).toBe(0)
+})
+
+test('a lost swatch restored onto a glaze matched by name points at the local glaze', async () => {
+  await db.glazes.add(comboGlaze('g1', 'Tenmoku'))
+  const zip = zipOf(
+    backup({
+      glazes: [comboGlaze('bg1', 'Tenmoku')],
+      photos: [
+        {
+          ...photoMeta('ph1', H1),
+          swatch: 1,
+          deletedAt: '2026-11-30T10:00:00.000Z',
+          lastGlazeId: 'bg1',
+          lastColor: '#222222',
+        },
+      ],
+    }),
+    [H1],
+  )
+
+  await importZip(zip)
+
+  expect(await db.photos.get('ph1')).toMatchObject({
+    lastGlazeId: 'g1',
+    lastColor: '#222222',
+  })
+})
+
+test('a lost combo photo restored points at the combo rebuilt from local glazes', async () => {
+  await db.glazes.bulkAdd([
+    comboGlaze('g1', 'Tenmoku'),
+    comboGlaze('g2', 'Celadon'),
+  ])
+  const zip = zipOf(
+    backup({
+      glazes: [comboGlaze('bg1', 'Tenmoku'), comboGlaze('g2', 'Celadon')],
+      combos: [comboRow(['bg1', 'g2'], 'sw0', { deletedAt: '2026-11-30' })],
+      photos: [
+        {
+          ...photoMeta('ph1', H1),
+          swatch: 1,
+          deletedAt: '2026-11-30T10:00:00.000Z',
+          lastComboId: comboId(['bg1', 'g2']),
+        },
+      ],
+    }),
+    [H1],
+  )
+
+  await importZip(zip)
+
+  expect((await db.photos.get('ph1'))?.lastComboId).toBe(comboId(['g1', 'g2']))
 })

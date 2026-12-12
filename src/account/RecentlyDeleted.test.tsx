@@ -3,15 +3,17 @@ import userEvent from '@testing-library/user-event'
 import type { DeletedItem } from '../../shared/syncProtocol'
 import { db } from '../db/db'
 import * as putBackModule from '../db/putBack'
-import type { Photo, Piece, StageEntry } from '../db/types'
+import type { Glaze, Photo, Piece, StageEntry } from '../db/types'
 import { applyRecords } from '../sync/records'
 import { quietly } from '../sync/track'
 import { fetchDeleted } from '../sync/transport'
 import { requestSync, syncRecords, useSync } from '../sync/useSync'
+import { track } from '../telemetry/telemetry'
 import { AccountSheet } from './AccountSheet'
 import { RecentlyDeleted } from './RecentlyDeleted'
 import { useAccount } from './useAccount'
 
+vi.mock('../telemetry/telemetry', () => ({ track: vi.fn() }))
 vi.mock('../sync/transport', async (orig) => ({
   ...(await orig<typeof import('../sync/transport')>()),
   fetchDeleted: vi.fn(),
@@ -53,6 +55,7 @@ beforeEach(async () => {
   await db.delete()
   await db.open()
   vi.mocked(fetchDeleted).mockReset().mockResolvedValue([])
+  vi.mocked(track).mockClear()
   vi.mocked(requestSync).mockReset()
   vi.mocked(syncRecords).mockReset().mockResolvedValue('done')
   useSync.setState({ syncing: false, failed: false })
@@ -122,6 +125,114 @@ test('a photo put back says where', async () => {
     'Put back the photo on Blue mug.',
   )
   expect((await db.photos.get('ph1'))?.deletedAt).toBeUndefined()
+})
+
+const glaze = (
+  id: string,
+  name: string,
+  extra: Partial<Glaze> = {},
+): Glaze => ({
+  id,
+  name,
+  color: '#888888',
+  ...extra,
+})
+
+test('a lost swatch shows its glaze and puts back onto it', async () => {
+  await db.glazes.add(glaze('g1', 'Tenmoku'))
+  await db.photos.add(
+    photo('sw1', { deletedAt: T, swatch: 1, lastGlazeId: 'g1' }),
+  )
+  vi.mocked(fetchDeleted).mockResolvedValue([item('photo', 'sw1')])
+  const user = userEvent.setup()
+  render(<RecentlyDeleted onBack={() => {}} />)
+  const row = (await screen.findByText('Swatch for Tenmoku')).closest('li')
+  await user.click(within(row as HTMLElement).getByRole('button'))
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    'Put back the swatch for Tenmoku.',
+  )
+  expect((await db.glazes.get('g1'))?.swatchPhotoId).toBe('sw1')
+  expect((await db.photos.get('sw1'))?.deletedAt).toBeUndefined()
+  expect(track).toHaveBeenCalledWith('put_back', { kind: 'swatch' })
+})
+
+test('a lost swatch shows the glaze name as it is now', async () => {
+  await db.glazes.add(glaze('g1', 'Tenmoku Renamed'))
+  await db.photos.add(
+    photo('sw1', { deletedAt: T, swatch: 1, lastGlazeId: 'g1' }),
+  )
+  vi.mocked(fetchDeleted).mockResolvedValue([item('photo', 'sw1')])
+  render(<RecentlyDeleted onBack={() => {}} />)
+  expect(await screen.findByText('Swatch for Tenmoku Renamed')).toBeVisible()
+})
+
+test('a lost combo photo with a layer glaze missing says Put back the combo photo', async () => {
+  await db.glazes.add(glaze('g1', 'Celadon'))
+  await db.combos.add({
+    id: 'c1',
+    layers: ['g1', 'g2'],
+    swatchPhotoId: 'other',
+  })
+  await db.photos.add(
+    photo('sw1', { deletedAt: T, swatch: 1, lastComboId: 'c1' }),
+  )
+  vi.mocked(fetchDeleted).mockResolvedValue([item('photo', 'sw1')])
+  const user = userEvent.setup()
+  render(<RecentlyDeleted onBack={() => {}} />)
+  await user.click(await screen.findByRole('button', { name: 'Put back' }))
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    /^Put back the combo photo\.$/,
+  )
+})
+
+test('a lost combo photo shows its combo and puts back onto it', async () => {
+  await db.glazes.bulkAdd([glaze('g1', 'Tenmoku'), glaze('g2', 'Celadon')])
+  await db.combos.add({
+    id: 'c1',
+    layers: ['g1', 'g2'],
+    swatchPhotoId: 'other',
+  })
+  await db.photos.add(
+    photo('sw1', { deletedAt: T, swatch: 1, lastComboId: 'c1' }),
+  )
+  vi.mocked(fetchDeleted).mockResolvedValue([item('photo', 'sw1')])
+  const user = userEvent.setup()
+  render(<RecentlyDeleted onBack={() => {}} />)
+  const row = (
+    await screen.findByText('Combo of Tenmoku over Celadon')
+  ).closest('li')
+  await user.click(within(row as HTMLElement).getByRole('button'))
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    'Put back the combo photo for Tenmoku over Celadon.',
+  )
+  expect((await db.combos.get('c1'))?.swatchPhotoId).toBe('sw1')
+  expect(track).toHaveBeenCalledWith('put_back', { kind: 'swatch' })
+})
+
+test("a lost swatch whose glaze isn't here reads Swatch", async () => {
+  await db.photos.add(
+    photo('sw1', { deletedAt: T, swatch: 1, lastGlazeId: 'gone' }),
+  )
+  vi.mocked(fetchDeleted).mockResolvedValue([item('photo', 'sw1')])
+  render(<RecentlyDeleted onBack={() => {}} />)
+  expect(await screen.findByText('Swatch')).toBeVisible()
+})
+
+test('a lost swatch whose glaze is gone fails to put back and keeps its row', async () => {
+  await db.photos.add(
+    photo('sw1', { deletedAt: T, swatch: 1, lastGlazeId: 'gone' }),
+  )
+  vi.mocked(fetchDeleted).mockResolvedValue([item('photo', 'sw1')])
+  const user = userEvent.setup()
+  render(<RecentlyDeleted onBack={() => {}} />)
+  await user.click(await screen.findByRole('button', { name: 'Put back' }))
+  expect(
+    await screen.findByText("Couldn't put that back. Try again."),
+  ).toBeVisible()
+  expect(screen.getByText('Swatch')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Put back' })).toBeEnabled()
+  expect(track).not.toHaveBeenCalled()
+  expect((await db.photos.get('sw1'))?.deletedAt).toBe(T)
 })
 
 test('a failed put back says so and keeps the row', async () => {

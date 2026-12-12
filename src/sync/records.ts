@@ -202,8 +202,9 @@ export interface ApplyResult {
   /** The `kind/id` of each skipped record that has a kind and id. */
   skippedKeys: Set<string>
   /**
-   * Each photo a step's losing copy showed that the copy kept doesn't, with
-   * that step as its place (see releaseDropped).
+   * Each photo a step's, glaze's or combo's losing copy showed that the copy
+   * kept doesn't, with that step, glaze or combo as its place, or with none
+   * when the copy that stays is deleted (see applyRecords and releaseDropped).
    */
   dropped: DroppedPhoto[]
 }
@@ -216,6 +217,24 @@ const droppedFrom = (photoId: string, step: Row): DroppedPhoto => ({
   stage: step.stage as DroppedPhoto['stage'],
 })
 
+/**
+ * A swatch dropped from a glaze or combo, placed on the copy that stays. A
+ * glaze place keeps the color the losing copy had, when it has one. A copy
+ * that stays deleted gives no place: the photo is thrown away with it.
+ */
+function droppedSwatch(
+  kind: 'glaze' | 'combo',
+  photoId: string,
+  winner: Row,
+  loser: Row,
+): DroppedPhoto {
+  if (winner.deletedAt) return { photoId }
+  if (kind === 'combo') return { photoId, comboId: winner.id }
+  return typeof loser.color === 'string'
+    ? { photoId, glazeId: winner.id, color: loser.color }
+    : { photoId, glazeId: winner.id }
+}
+
 /** What the server keeps of a purged record of a kind that expires. */
 const isStub = (record: SyncRecord) =>
   (EXPIRING_KINDS as readonly string[]).includes(record.kind) &&
@@ -224,8 +243,10 @@ const isStub = (record: SyncRecord) =>
 /**
  * Writes the records that are newer than (or tie with a dirty copy of) the
  * local row, skipping any this version can't use. Written rows end clean.
- * When the two copies of a step show different photos, the photo on the copy
- * that loses is reported in `dropped`, whichever side lost.
+ * When the two copies of a step, glaze or combo show different photos, the
+ * photo on the copy that loses is reported in `dropped`, whichever side lost.
+ * Nothing is released here: the caller releases the drops once the whole pull
+ * is in, so a photo's own record in it is seen first.
  * A stub always wins, whatever its change time (see stubbedRow).
  * Each table is read once and written once; records for the same row apply
  * in order, each against the row as the one before left it.
@@ -248,8 +269,6 @@ export function applyRecords(
         result.skippedKeys.add(recordKey({ kind: named.kind, id: named.id }))
       }
     }
-    // Photos of local combos that a record gave another photo.
-    const replaced = new Set<string>()
     const usable: SyncRecord[] = []
     for (const record of records) {
       if (
@@ -279,8 +298,10 @@ export function applyRecords(
           row = stubbedRow(record, mine)
         } else {
           row = winningRow(record, mine, held)
+          const swatched = kind === 'glaze' || kind === 'combo'
           if (!row) {
-            // This copy stays: the record's photo leaves the step.
+            // This copy stays: the record's photo leaves the step, glaze or
+            // combo.
             const theirs = record.data.photoId
             if (
               kind === 'entry' &&
@@ -290,10 +311,22 @@ export function applyRecords(
             ) {
               result.dropped.push(droppedFrom(theirs, mine))
             }
+            const theirSwatch = record.data.swatchPhotoId
+            if (
+              swatched &&
+              mine &&
+              typeof theirSwatch === 'string' &&
+              theirSwatch !== mine.swatchPhotoId
+            ) {
+              result.dropped.push(
+                droppedSwatch(kind, theirSwatch, mine, record.data as Row),
+              )
+            }
             skip(record)
             continue
           }
-          // The record replaces this copy: this copy's photo leaves the step.
+          // The record replaces this copy: this copy's photo leaves the step,
+          // glaze or combo.
           if (
             kind === 'entry' &&
             typeof mine?.photoId === 'string' &&
@@ -301,13 +334,21 @@ export function applyRecords(
           ) {
             result.dropped.push(droppedFrom(mine.photoId, row))
           }
-        }
-        if (
-          kind === 'combo' &&
-          typeof mine?.swatchPhotoId === 'string' &&
-          mine.swatchPhotoId !== row.swatchPhotoId
-        ) {
-          replaced.add(mine.swatchPhotoId)
+          // Dropped whether or not this copy has unsynced changes: a device
+          // can sync whole between the other's pull and push, so a clean copy
+          // can hold a swatch the record never saw. A swatch the record
+          // replaced on purpose is usually deleted in the same pull, and the
+          // release skips it. When it isn't, it shows in Recently Deleted,
+          // where putting it back loses nothing.
+          if (
+            swatched &&
+            typeof mine?.swatchPhotoId === 'string' &&
+            mine.swatchPhotoId !== row.swatchPhotoId
+          ) {
+            result.dropped.push(
+              droppedSwatch(kind, mine.swatchPhotoId, row, mine),
+            )
+          }
         }
         rows.set(record.id, row)
         writes.set(record.id, row)
@@ -317,29 +358,8 @@ export function applyRecords(
         await db.table(TABLE_OF[kind]).bulkPut([...writes.values()])
       }
     }
-    await releaseReplaced(db, replaced)
     return result
   })
-}
-
-/**
- * Releases each photo a pulled combo replaced here, as when a combo's photo is
- * replaced on this device, unless a live glaze or combo still links it. Two
- * devices that made the same stack end with the later photo; this lets the
- * other one go. Run after every table is written, so a photo record in the
- * same batch is seen first. The release is marked by hand, since sync writes
- * are quiet, so the delete reaches the other devices.
- */
-async function releaseReplaced(
-  db: GlazetteDB,
-  photoIds: Set<string>,
-): Promise<void> {
-  const now = new Date().toISOString()
-  for (const id of photoIds) {
-    if (await releaseSwatch(db, id, now)) {
-      await db.photos.update(id, { dirty: 1 })
-    }
-  }
 }
 
 /**
@@ -384,6 +404,14 @@ function winningRow(
       delete row[key]
       if (mine[key] !== undefined) row[key] = mine[key]
     }
+  }
+  if (record.kind === 'photo' && !row.deletedAt) {
+    // A live photo has no swatch place. An older version's undelete leaves
+    // one behind, and a later delete that kept it would list the photo as a
+    // swatch lost to sync.
+    delete row.lastGlazeId
+    delete row.lastComboId
+    delete row.lastColor
   }
   if (record.kind === 'photo') {
     // Details without bytes here: the bytes are fetched later.

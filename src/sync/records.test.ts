@@ -219,6 +219,31 @@ test("toRecord leaves a photo's bytes and flags behind", () => {
 })
 
 describe('photo records', () => {
+  test('a pulled live photo drops an old swatch place and keeps its step place', async () => {
+    const swatchPlace = {
+      lastGlazeId: 'g1',
+      lastComboId: 'c1',
+      lastColor: '#112233',
+    }
+    const stepPlace = {
+      lastPieceId: 'p1',
+      lastEntryId: 'e1',
+      lastStage: 'thrown',
+    }
+    await applyRecords(db, [
+      photoRecord('ph1', T2, { ...swatchPlace, ...stepPlace }),
+      photoRecord('ph2', T2, { ...swatchPlace, deletedAt: T2 }),
+    ])
+
+    const live = await db.photos.get('ph1')
+    expect(live).toMatchObject(stepPlace)
+    expect(live?.lastGlazeId).toBeUndefined()
+    expect(live?.lastComboId).toBeUndefined()
+    expect(live?.lastColor).toBeUndefined()
+    // A deleted photo keeps its place.
+    expect(await db.photos.get('ph2')).toMatchObject(swatchPlace)
+  })
+
   test('a pulled photo with no bytes here waits to download', async () => {
     await applyRecords(db, [photoRecord('ph1', T2)])
     const row = await db.photos.get('ph1')
@@ -1093,21 +1118,6 @@ describe('combos', () => {
     data: { ...comboRecord(id, changed).data, swatchPhotoId: photo },
   })
 
-  test('a pulled combo with another photo releases the local one', async () => {
-    const id = comboId(['g1', 'g2'])
-    await quietly(db, async () => {
-      await db.photos.add(photoRow('phA', { swatch: 1 }))
-      await db.combos.add(stored(id, ['g1', 'g2'], 'phA'))
-    })
-    await applyRecords(db, [photoFor(id, 'phB', T2)])
-    expect((await db.combos.get(id))?.swatchPhotoId).toBe('phB')
-    const released = await db.photos.get('phA')
-    expect(released?.deletedAt).toBeTruthy()
-    // A tracked change, so the delete reaches the other devices.
-    expect(released?.dirty).toBe(1)
-    expect(released?.updatedAt && released.updatedAt > T1).toBe(true)
-  })
-
   test('a pulled combo with the same photo keeps it', async () => {
     const id = comboId(['g1', 'g2'])
     await quietly(db, async () => {
@@ -1116,17 +1126,6 @@ describe('combos', () => {
     })
     await applyRecords(db, [photoFor(id, 'phA', T2)])
     expect(await db.photos.get('phA')).toEqual(photoRow('phA', { swatch: 1 }))
-  })
-
-  test('a pulled combo keeps a replaced photo a glaze still links', async () => {
-    const id = comboId(['g1', 'g2'])
-    await quietly(db, async () => {
-      await db.glazes.add(glaze('g3', 'Chun', { swatchPhotoId: 'phA' }))
-      await db.photos.add(photoRow('phA', { swatch: 1 }))
-      await db.combos.add(stored(id, ['g1', 'g2'], 'phA'))
-    })
-    await applyRecords(db, [photoFor(id, 'phB', T2)])
-    expect((await db.photos.get('phA'))?.deletedAt).toBeUndefined()
   })
 
   test('an older pulled combo leaves the local photo alone', async () => {
@@ -1368,6 +1367,123 @@ describe('steps report the photo their losing copy showed', () => {
   test('a new step reports nothing', async () => {
     const result = await applyRecords(db, [
       entryRecord('e1', T2, { photoId: 'ph1' }),
+    ])
+
+    expect(result.dropped).toEqual([])
+  })
+})
+
+describe('glazes and combos report the swatch their losing copy showed', () => {
+  const glazeRecord = (
+    changed: string,
+    extra: Record<string, unknown> = {},
+  ): SyncRecord => ({
+    kind: 'glaze',
+    id: 'g1',
+    changedAt: changed,
+    data: { id: 'g1', name: 'Shino', updatedAt: changed, ...extra },
+  })
+
+  const localGlaze = (extra: Partial<Glaze>) =>
+    quietly(db, () => db.glazes.add(glaze('g1', 'Shino', extra)))
+
+  test('a glaze record that wins drops the local swatch, placed on the glaze with the local color', async () => {
+    await localGlaze({
+      swatchPhotoId: 'ph1',
+      color: '#111111',
+      updatedAt: T1,
+      dirty: 1,
+    })
+
+    const result = await applyRecords(db, [
+      glazeRecord(T2, { swatchPhotoId: 'ph2', color: '#222222' }),
+    ])
+
+    expect(result.dropped).toEqual([
+      { photoId: 'ph1', glazeId: 'g1', color: '#111111' },
+    ])
+    expect((await db.glazes.get('g1'))?.swatchPhotoId).toBe('ph2')
+  })
+
+  test('a glaze record that wins over an unchanged local copy drops its swatch the same way', async () => {
+    await localGlaze({ swatchPhotoId: 'ph1', color: '#111111', updatedAt: T1 })
+
+    const result = await applyRecords(db, [
+      glazeRecord(T2, { swatchPhotoId: 'ph2', color: '#222222' }),
+    ])
+
+    expect(result.dropped).toEqual([
+      { photoId: 'ph1', glazeId: 'g1', color: '#111111' },
+    ])
+    expect((await db.glazes.get('g1'))?.swatchPhotoId).toBe('ph2')
+  })
+
+  test('a glaze record that loses drops its swatch, placed on the local glaze with its color', async () => {
+    await localGlaze({ swatchPhotoId: 'ph1', color: '#111111', updatedAt: T3 })
+
+    const result = await applyRecords(db, [
+      glazeRecord(T2, { swatchPhotoId: 'ph2', color: '#222222' }),
+    ])
+
+    expect(result.dropped).toEqual([
+      { photoId: 'ph2', glazeId: 'g1', color: '#222222' },
+    ])
+    expect((await db.glazes.get('g1'))?.swatchPhotoId).toBe('ph1')
+  })
+
+  test('a winning glaze delete drops the swatch with no place', async () => {
+    await localGlaze({ swatchPhotoId: 'ph1', updatedAt: T1, dirty: 1 })
+
+    const result = await applyRecords(db, [glazeRecord(T2, { deletedAt: T2 })])
+
+    expect(result.dropped).toEqual([{ photoId: 'ph1' }])
+  })
+
+  const comboRecord = (changed: string, photoId: string): SyncRecord => ({
+    kind: 'combo',
+    id: 'combo-1',
+    changedAt: changed,
+    data: {
+      id: 'combo-1',
+      layers: ['g1', 'g2'],
+      swatchPhotoId: photoId,
+      updatedAt: changed,
+    },
+  })
+
+  const localCombo = (photoId: string, updatedAt: string, dirty?: 1) =>
+    quietly(db, async () => {
+      await db.photos.add(photoRow(photoId, { swatch: 1 }))
+      await db.combos.add({
+        id: 'combo-1',
+        layers: ['g1', 'g2'],
+        swatchPhotoId: photoId,
+        updatedAt,
+        ...(dirty ? { dirty } : {}),
+      })
+    })
+
+  test('a combo conflict drops the losing photo, placed on the combo', async () => {
+    await localCombo('ph1', T1, 1)
+    const won = await applyRecords(db, [comboRecord(T2, 'ph2')])
+    expect(won.dropped).toEqual([{ photoId: 'ph1', comboId: 'combo-1' }])
+    // The release comes later, so a photo record in the same pull is seen
+    // first.
+    expect((await db.photos.get('ph1'))?.deletedAt).toBeUndefined()
+
+    await db.combos.update('combo-1', { updatedAt: T3 })
+    const lost = await applyRecords(db, [comboRecord(T2, 'ph3')])
+    expect(lost.dropped).toEqual([{ photoId: 'ph3', comboId: 'combo-1' }])
+    expect((await db.combos.get('combo-1'))?.swatchPhotoId).toBe('ph2')
+  })
+
+  test('the same swatch on both copies drops nothing', async () => {
+    await localGlaze({ swatchPhotoId: 'ph1', updatedAt: T1 })
+    await localCombo('ph1', T3)
+
+    const result = await applyRecords(db, [
+      glazeRecord(T2, { swatchPhotoId: 'ph1' }),
+      comboRecord(T2, 'ph1'),
     ])
 
     expect(result.dropped).toEqual([])

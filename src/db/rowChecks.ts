@@ -7,6 +7,10 @@ import { STAGES } from './stage'
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i
 
+/** A color written as #rrggbb. */
+export const isHexColor = (v: unknown): v is string =>
+  typeof v === 'string' && HEX_COLOR.test(v)
+
 /** A stack is 2 or 3 glaze ids, none empty. */
 export function isValidStack(layers: string[]): boolean {
   return (
@@ -119,7 +123,7 @@ export function isSettingsRow(row: unknown): boolean {
 
 /** The glaze with a usable swatch color: anything but #rrggbb gets the default. */
 export function withValidColor<T extends { color?: unknown }>(glaze: T): T {
-  return typeof glaze.color === 'string' && HEX_COLOR.test(glaze.color)
+  return isHexColor(glaze.color)
     ? glaze
     : { ...glaze, color: DEFAULT_GLAZE_COLOR }
 }

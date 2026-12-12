@@ -8,6 +8,7 @@ import {
 } from '../../shared/syncProtocol'
 import { GlazetteDB } from '../db/db'
 import { putBackPhoto, putBackPiece } from '../db/putBack'
+import { putBackSwatch } from '../db/putBackSwatch'
 import type { Piece } from '../db/types'
 import { setSinkForTests } from '../telemetry/telemetry'
 import { SyncStopped, syncOnce, type Transport } from './engine'
@@ -1125,7 +1126,7 @@ describe('recently deleted', () => {
   })
 })
 
-test('two devices that make the same combo keep one photo and release the other', async () => {
+test('two devices that make the same combo keep the later photo and send the other to Recently Deleted', async () => {
   const photo = (id: string, n: string) => ({
     id,
     blob: new Blob(['full'], { type: 'image/jpeg' }),
@@ -1152,13 +1153,295 @@ test('two devices that make the same combo keep one photo and release the other'
   await syncOnce(a, server, ME)
   await syncOnce(b, server, ME)
 
-  // B's later photo wins; A's crop is released on both devices.
+  // B's later photo wins; A's crop goes to Recently Deleted on both devices,
+  // with the combo as its place.
   expect((await a.combos.get('combo-1'))?.swatchPhotoId).toBe('ph-b')
   expect(onServer('photo', 'ph-a')?.data.deletedAt).toBeTruthy()
-  expect((await a.photos.get('ph-a'))?.deletedAt).toBeTruthy()
-  expect((await b.photos.get('ph-a'))?.deletedAt).toBeTruthy()
+  for (const db of [a, b]) {
+    const dropped = await db.photos.get('ph-a')
+    expect(dropped?.deletedAt).toBeTruthy()
+    expect(dropped?.lastComboId).toBe('combo-1')
+  }
   expect((await b.photos.get('ph-b'))?.deletedAt).toBeUndefined()
   expect(await dirtyCount(a)).toBe(0)
+})
+
+describe('a swatch a glaze or combo drops in a conflict', () => {
+  const photoRow = (id: string, n: string) => ({
+    id,
+    hash: n.repeat(64),
+    width: 1,
+    height: 1,
+    takenAt: T1,
+    swatch: 1 as const,
+  })
+
+  /**
+   * A holds glaze g1, with swatch ph1 unless `swatch` is false, and both
+   * devices have synced.
+   */
+  async function sharedGlaze(swatch = true) {
+    if (swatch) {
+      await a.photoBytes.add({ hash: 'a'.repeat(64), blob: new Blob(['one']) })
+      await a.photos.add({
+        ...photoRow('ph1', 'a'),
+        updatedAt: T1,
+        needsUpload: 1,
+      })
+    }
+    await a.glazes.add({
+      id: 'g1',
+      name: 'Shino',
+      color: '#111111',
+      ...(swatch ? { swatchPhotoId: 'ph1' } : {}),
+      updatedAt: T1,
+    })
+    await syncOnce(a, server, ME)
+    await syncOnce(b, server, ME)
+  }
+
+  /** A sets a new swatch ph2 on g1, the way saving the glaze does. */
+  async function replaceOnA() {
+    await a.photoBytes.add({ hash: 'b'.repeat(64), blob: new Blob(['two']) })
+    await a.photos.add({
+      ...photoRow('ph2', 'b'),
+      updatedAt: T2,
+      needsUpload: 1,
+    })
+    await a.glazes.update('g1', {
+      swatchPhotoId: 'ph2',
+      color: '#222222',
+      updatedAt: T2,
+    })
+    if (await a.photos.get('ph1')) {
+      await a.photos.update('ph1', { deletedAt: T2, updatedAt: T2 })
+    }
+  }
+
+  /** B, not yet synced with A's new swatch, edits the same glaze later. */
+  const editOnB = () =>
+    b.glazes.update('g1', { notes: 'Runs thick', updatedAt: T3 })
+
+  async function syncAll(order: 'a first' | 'b first') {
+    const [first, second] = order === 'a first' ? [a, b] : [b, a]
+    for (let i = 0; i < 2; i++) {
+      await syncOnce(first, server, ME)
+      await syncOnce(second, server, ME)
+    }
+  }
+
+  async function expectDropped(kept: string | undefined) {
+    for (const db of [a, b]) {
+      const glaze = await db.glazes.get('g1')
+      expect(glaze?.notes).toBe('Runs thick')
+      expect(glaze?.swatchPhotoId).toBe(kept)
+      if (kept) expect((await db.photos.get(kept))?.deletedAt).toBeUndefined()
+      const dropped = await db.photos.get('ph2')
+      expect(dropped?.deletedAt).toBeTruthy()
+      expect(dropped).toMatchObject({ lastGlazeId: 'g1', lastColor: '#222222' })
+    }
+    expect(onServer('photo', 'ph2')?.data.deletedAt).toBeTruthy()
+    if (kept) expect(onServer('photo', kept)?.data.deletedAt).toBeUndefined()
+    expect(await dirtyCount(a)).toBe(0)
+    expect(await dirtyCount(b)).toBe(0)
+  }
+
+  test('the swatch goes to Recently Deleted when the other device synced first', async () => {
+    await sharedGlaze()
+    await replaceOnA()
+    await editOnB()
+
+    await syncAll('a first')
+
+    await expectDropped('ph1')
+  })
+
+  test('the swatch goes to Recently Deleted when the other device synced last', async () => {
+    await sharedGlaze()
+    await replaceOnA()
+    await editOnB()
+
+    await syncAll('b first')
+
+    await expectDropped('ph1')
+  })
+
+  test.each(['a first', 'b first'] as const)(
+    'a glaze that had no swatch ends with none and the new swatch in Recently Deleted (%s)',
+    async (order) => {
+      await sharedGlaze(false)
+      await replaceOnA()
+      await editOnB()
+
+      await syncAll(order)
+
+      await expectDropped(undefined)
+    },
+  )
+
+  test('put back on one device returns the swatch on both', async () => {
+    await sharedGlaze()
+    await replaceOnA()
+    await editOnB()
+    await syncAll('a first')
+
+    expect(await putBackSwatch('ph2', b)).toEqual({
+      kind: 'glaze',
+      name: 'Shino',
+    })
+    await syncOnce(b, server, ME)
+    await syncOnce(a, server, ME)
+
+    for (const db of [a, b]) {
+      expect(await db.glazes.get('g1')).toMatchObject({
+        swatchPhotoId: 'ph2',
+        color: '#222222',
+      })
+      expect((await db.photos.get('ph2'))?.deletedAt).toBeUndefined()
+      const old = await db.photos.get('ph1')
+      expect(old?.deletedAt).toBeTruthy()
+      expect(old?.lastGlazeId).toBe('g1')
+    }
+  })
+
+  test('a swatch replaced on one device alone is thrown away without a place', async () => {
+    await sharedGlaze()
+    await replaceOnA()
+
+    await syncOnce(a, server, ME)
+    await syncOnce(b, server, ME)
+
+    expect((await b.glazes.get('g1'))?.swatchPhotoId).toBe('ph2')
+    const old = await b.photos.get('ph1')
+    expect(old?.deletedAt).toBeTruthy()
+    expect(old?.lastGlazeId).toBeUndefined()
+    expect((await b.photos.get('ph2'))?.deletedAt).toBeUndefined()
+  })
+
+  /**
+   * The test server, with the first push split the way a push in chunks can
+   * be: its glaze records reach the server, `between` runs, then the rest
+   * (photos come after glazes) arrive.
+   */
+  function splitFirstPush(between: () => Promise<void>): Transport {
+    let split = false
+    return {
+      pull: (since) => server.pull(since),
+      push: async (records) => {
+        if (split) return server.push(records)
+        split = true
+        const glazes = await server.push(
+          records.filter((r) => r.kind === 'glaze'),
+        )
+        await between()
+        const rest = await server.push(
+          records.filter((r) => r.kind !== 'glaze'),
+        )
+        return { rejected: [...glazes.rejected, ...rest.rejected] }
+      },
+    }
+  }
+
+  test('a swatch set while the other device syncs goes to Recently Deleted', async () => {
+    await sharedGlaze()
+    await replaceOnA()
+    await editOnB()
+    // A syncs whole between B's pull and B's push, so A has nothing unsynced
+    // when B's later copy of g1 reaches it.
+    let raced = false
+    const racing: Transport = {
+      pull: (since) => server.pull(since),
+      push: async (records) => {
+        if (!raced) {
+          raced = true
+          await syncOnce(a, server, ME)
+        }
+        return server.push(records)
+      },
+    }
+
+    await syncOnce(b, racing, ME)
+    expect(raced).toBe(true)
+    await syncAll('a first')
+
+    await expectDropped('ph1')
+  })
+
+  test('a swatch replaced on purpose can show in Recently Deleted when a split push is pulled in between', async () => {
+    await sharedGlaze()
+    await replaceOnA()
+    let between = false
+    const splitting = splitFirstPush(async () => {
+      await syncOnce(b, server, ME)
+      between = true
+    })
+
+    await syncOnce(a, splitting, ME)
+    expect(between).toBe(true)
+    await syncOnce(b, server, ME)
+    await syncOnce(a, server, ME)
+
+    // B pulled g1 without ph1's delete, so it sent ph1 to Recently Deleted
+    // on g1. Put back can't lose anything: it sends the swatch it replaces
+    // there too.
+    for (const db of [a, b]) {
+      expect((await db.glazes.get('g1'))?.swatchPhotoId).toBe('ph2')
+      expect((await db.photos.get('ph2'))?.deletedAt).toBeUndefined()
+      const old = await db.photos.get('ph1')
+      expect(old?.deletedAt).toBeTruthy()
+      expect(old?.lastGlazeId).toBe('g1')
+    }
+    expect(await dirtyCount(a)).toBe(0)
+    expect(await dirtyCount(b)).toBe(0)
+  })
+
+  test('a put back whose push is split keeps the swatch it replaced in Recently Deleted on both', async () => {
+    await sharedGlaze()
+    await replaceOnA()
+    await editOnB()
+    await syncAll('a first')
+    expect(await putBackSwatch('ph2', b)).toBeDefined()
+    let between = false
+    const splitting = splitFirstPush(async () => {
+      await syncOnce(a, server, ME)
+      between = true
+    })
+
+    await syncOnce(b, splitting, ME)
+    expect(between).toBe(true)
+    await syncOnce(a, server, ME)
+    await syncOnce(b, server, ME)
+
+    for (const db of [a, b]) {
+      expect(await db.glazes.get('g1')).toMatchObject({
+        swatchPhotoId: 'ph2',
+        color: '#222222',
+      })
+      expect((await db.photos.get('ph2'))?.deletedAt).toBeUndefined()
+      const old = await db.photos.get('ph1')
+      expect(old?.deletedAt).toBeTruthy()
+      expect(old).toMatchObject({ lastGlazeId: 'g1', lastColor: '#111111' })
+    }
+    expect(await dirtyCount(a)).toBe(0)
+    expect(await dirtyCount(b)).toBe(0)
+  })
+
+  test('a glaze deleted on the other device later throws the new swatch away', async () => {
+    await sharedGlaze()
+    await replaceOnA()
+    // B deletes g1 the way deleting a glaze does, releasing its swatch.
+    await b.glazes.update('g1', { deletedAt: T3, updatedAt: T3 })
+    await b.photos.update('ph1', { deletedAt: T3, updatedAt: T3 })
+
+    await syncAll('a first')
+
+    for (const db of [a, b]) {
+      expect((await db.glazes.get('g1'))?.deletedAt).toBe(T3)
+      const dropped = await db.photos.get('ph2')
+      expect(dropped?.deletedAt).toBeTruthy()
+      expect(dropped?.lastGlazeId).toBeUndefined()
+    }
+  })
 })
 
 describe('a photo a step drops in a conflict', () => {

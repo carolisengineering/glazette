@@ -1,21 +1,60 @@
-import type { GlazetteDB } from '../db/db'
+import { type GlazetteDB, NO_SWATCH_PLACE } from '../db/db'
 import type { Photo, Stage } from '../db/types'
 import { changeTime } from './records'
 
 /**
- * A photo that one copy of a step showed and the copy sync kept doesn't, and
- * the step it was on.
+ * A photo that one copy of a record showed and the copy sync kept doesn't, and
+ * the place it was. A drop carries a step place, a glaze place, a combo place
+ * or none.
  */
 export interface DroppedPhoto {
   photoId: string
-  pieceId: string
-  entryId: string
-  stage: Stage
+  // A step place.
+  pieceId?: string
+  entryId?: string
+  stage?: Stage
+  // A glaze place, with the color the copy that lost had.
+  glazeId?: string
+  color?: string
+  // A combo place.
+  comboId?: string
 }
 
 /**
- * Sends each dropped photo to Recently Deleted, remembering the step it was
- * dropped from, so Put back can return it there.
+ * The photo fields that remember a drop's place. Every drop clears the swatch
+ * fields its place doesn't set, so a stale one an older device left can't
+ * linger. A swatch place leaves the step fields as they were.
+ */
+function placeOf(drop: DroppedPhoto): Partial<Photo> {
+  if (drop.pieceId !== undefined) {
+    return {
+      lastPieceId: drop.pieceId,
+      lastEntryId: drop.entryId,
+      lastStage: drop.stage,
+      ...NO_SWATCH_PLACE,
+    }
+  }
+  if (drop.glazeId !== undefined) {
+    return {
+      lastGlazeId: drop.glazeId,
+      lastComboId: undefined,
+      lastColor: drop.color,
+    }
+  }
+  if (drop.comboId !== undefined) {
+    return {
+      lastComboId: drop.comboId,
+      lastGlazeId: undefined,
+      lastColor: undefined,
+    }
+  }
+  return { ...NO_SWATCH_PLACE }
+}
+
+/**
+ * Sends each dropped photo to Recently Deleted, remembering the step, glaze or
+ * combo it was dropped from, so Put back can return it there. A drop with no
+ * place throws the photo away without one, like a deliberate release.
  *
  * Sync keeps the last-changed copy of a step whole. When one device swaps or
  * adds a step's photo and another edits the same step before they sync, the
@@ -72,9 +111,7 @@ export function releaseDropped(
           key: photo.id,
           changes: {
             deletedAt: now,
-            lastPieceId: drop.pieceId,
-            lastEntryId: drop.entryId,
-            lastStage: drop.stage,
+            ...placeOf(drop),
             updatedAt: changeTime(photo, now),
           },
         })

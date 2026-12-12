@@ -54,7 +54,7 @@ The project is set to Chicago time, so days and weeks on the dashboard follow Ch
 - `piece_lost`: a piece was marked lost or found again.
 - `piece_deleted`: a piece was deleted.
 - `step_deleted`: a stage entry was deleted.
-- `put_back`: something was restored from Recently deleted: a piece or a photo.
+- `put_back`: something was restored from Recently deleted: a piece, a photo, or a glaze or combo swatch.
 - `signed_in`: someone signed in.
 - `signed_out`: someone signed out. They then get a new anonymous ID.
 - `backup_saved`: a backup was saved. It says how long it took, and that includes the time the friend spent in the share sheet.

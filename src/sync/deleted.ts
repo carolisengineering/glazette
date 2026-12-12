@@ -1,5 +1,5 @@
 import { type DeletedItem, RETENTION_DAYS } from '../../shared/syncProtocol'
-import type { Photo, Piece } from '../db/types'
+import type { Combo, Glaze, Photo, Piece } from '../db/types'
 
 const DAY_MS = 86_400_000
 
@@ -17,7 +17,14 @@ export function daysLeftLabel(heardAt: string, now: Date): string {
 
 export type DeletedRow =
   | { kind: 'piece'; piece: Piece; heardAt: string }
-  | { kind: 'photo'; photo: Photo; piece?: Piece; heardAt: string }
+  | {
+      kind: 'photo'
+      photo: Photo
+      piece?: Piece
+      /** Set for a swatch lost to sync; `name` is left out when it isn't here yet. */
+      swatch?: { kind: 'glaze' | 'combo'; name?: string }
+      heardAt: string
+    }
 
 /**
  * The server's list, kept to what is still deleted here. An item put back on
@@ -28,6 +35,8 @@ export function deletedRows(
   items: DeletedItem[],
   pieces: Map<string, Piece>,
   photos: Map<string, Photo>,
+  glazes: Map<string, Glaze>,
+  combos: Map<string, Combo>,
 ): DeletedRow[] {
   const rows: DeletedRow[] = []
   for (const { kind, id, heardAt } of items) {
@@ -38,11 +47,12 @@ export function deletedRows(
       }
     } else {
       const photo = photos.get(id)
+      const place = photo?.lastGlazeId || photo?.lastComboId
       if (
         photo?.deletedAt &&
         !photo.purgedAt &&
         !photo.mergedInto &&
-        !photo.swatch
+        (!photo.swatch || place)
       ) {
         // A purged piece keeps its name here, but Put back makes a new one.
         const home = photo.lastPieceId
@@ -52,10 +62,27 @@ export function deletedRows(
           kind,
           photo,
           piece: home?.purgedAt ? undefined : home,
+          ...(place && { swatch: swatchPlace(photo, glazes, combos) }),
           heardAt,
         })
       }
     }
   }
   return rows
+}
+
+/** Where a lost swatch belonged, named from the current records. */
+function swatchPlace(
+  photo: Photo,
+  glazes: Map<string, Glaze>,
+  combos: Map<string, Combo>,
+): { kind: 'glaze' | 'combo'; name?: string } {
+  if (photo.lastGlazeId) {
+    const name = glazes.get(photo.lastGlazeId)?.name
+    return name === undefined ? { kind: 'glaze' } : { kind: 'glaze', name }
+  }
+  const combo = photo.lastComboId ? combos.get(photo.lastComboId) : undefined
+  const names = combo?.layers.map((id) => glazes.get(id)?.name)
+  if (!names || names.some((n) => n === undefined)) return { kind: 'combo' }
+  return { kind: 'combo', name: names.join(' over ') }
 }

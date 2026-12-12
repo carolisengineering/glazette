@@ -34,7 +34,7 @@ export const EDIT_PARTS = [
   'photo',
   'plan',
 ] as const
-export const PUT_BACK_KINDS = ['piece', 'photo'] as const
+export const PUT_BACK_KINDS = ['piece', 'photo', 'swatch'] as const
 export const SWATCH_SOURCES = ['photo', 'piece'] as const
 export const VITAL_METRICS = ['LCP', 'INP', 'CLS', 'FCP', 'TTFB'] as const
 

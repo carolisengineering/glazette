@@ -3,7 +3,7 @@ import { strFromU8, type Unzipped, unzipSync } from 'fflate'
 import { PHOTO_HASH } from '../../shared/photoProtocol'
 import { EPOCH } from '../../shared/syncProtocol'
 import { comboId } from '../db/combos'
-import { db, newId, UNDELETE_PHOTO } from '../db/db'
+import { db, NO_SWATCH_PLACE, newId, UNDELETE_PHOTO } from '../db/db'
 import {
   isClayRow,
   isComboRow,
@@ -157,7 +157,39 @@ async function merge(json: BackupJson, files: Unzipped): Promise<ImportResult> {
     }),
     count,
   )
-  const photos = await mergePhotos(json.photos, files, count)
+  // A swatch lost to sync remembers its glaze or combo by id; follow both to
+  // the ids here. A live photo has no swatch place, as when sync pulls one: a
+  // stale one an older version left would list it as lost once deleted.
+  const comboIds = new Map(
+    (json.combos ?? []).map((c) => [
+      c.id,
+      comboId(c.layers.map((l) => glazes.idMap.get(l) ?? l)),
+    ]),
+  )
+  const photos = await mergePhotos(
+    json.photos.map((p) => {
+      if (!p.deletedAt) {
+        const {
+          lastGlazeId: _glaze,
+          lastComboId: _combo,
+          lastColor: _color,
+          ...live
+        } = p
+        return live
+      }
+      return {
+        ...p,
+        ...(p.lastGlazeId && {
+          lastGlazeId: glazes.idMap.get(p.lastGlazeId) ?? p.lastGlazeId,
+        }),
+        ...(p.lastComboId && {
+          lastComboId: comboIds.get(p.lastComboId) ?? p.lastComboId,
+        }),
+      }
+    }),
+    files,
+    count,
+  )
   // Glazes go in once their swatch photos are matched, so each links the
   // photo's id here.
   const glazeRows = glazes.rows.map((g) => {
@@ -311,7 +343,8 @@ async function carrySwatches(
  * As removePhoto does in the app: a photo is deleted only when no live step
  * shows it and no live glaze or combo has it as its swatch, because identical
  * photos share one row. Runs after the steps are written and the swatch links
- * fixed, so it sees the merged state.
+ * fixed, so it sees the merged state. A released photo drops any old swatch
+ * place.
  */
 async function releaseUnusedPhotos(candidates: Map<string, string>) {
   if (candidates.size === 0) return
@@ -331,6 +364,7 @@ async function releaseUnusedPhotos(candidates: Map<string, string>) {
             key: id,
             changes: {
               deletedAt: candidates.get(id),
+              ...NO_SWATCH_PLACE,
               updatedAt: changeTime(photo, now),
             },
           },
