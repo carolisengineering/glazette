@@ -3,6 +3,7 @@ import { useAccount } from '../account/useAccount'
 import { db } from '../db/db'
 import * as bytes from '../photos/bytes'
 import { setSinkForTests } from '../telemetry/telemetry'
+import { photoRow } from '../test/rows'
 import * as engine from './engine'
 import { quietly } from './track'
 import * as transfer from './transfer'
@@ -72,15 +73,12 @@ afterEach(async () => {
 
 const MIN = 60_000
 
-const waitingPhoto = (id: string, extra = {}) => ({
-  id,
-  hash: id,
-  width: 1,
-  height: 1,
-  takenAt: '2026-11-09T00:00:00.000Z',
-  needsDownload: 1 as const,
-  ...extra,
-})
+const waitingPhoto = (id: string, extra = {}) =>
+  photoRow(id, id, {
+    takenAt: '2026-11-09T00:00:00.000Z',
+    needsDownload: 1,
+    ...extra,
+  })
 
 test('a photo waiting on the other device is checked again, with growing delays', async () => {
   await quietly(db, () => db.photos.put(waitingPhoto('a')))
