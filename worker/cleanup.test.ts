@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import type { ServerKind, ServerReads } from '../shared/serverFields'
 import {
   PUSH_LIMIT,
   type PullResponse,
@@ -74,6 +75,30 @@ const iso = (ms: number) => new Date(ms).toISOString()
 
 // --- Records -----------------------------------------------------------------
 
+// A record's data: the fields the server reads, plus the others a fixture
+// sets, listed so a misspelled or renamed field doesn't compile.
+type Data<K extends ServerKind, Other = unknown> = ServerReads[K] & {
+  id: string
+} & Other
+type StepData = Data<'entry', { stage: string; note: string }>
+type LayerData = Data<'glazeApp', { glazeId: string; order: number }>
+type PhotoData = Data<
+  'photo',
+  { width: number; height: number; takenAt: string }
+>
+type GlazeData = Data<'glaze', { name: string; color: string }>
+type ComboData = Data<'combo', { layers: string[] }>
+
+// A misspelled field is a compile error.
+;({
+  id: 's1',
+  pieceId: 'p1',
+  stage: 'glazed',
+  note: 'Cone 6',
+  // @ts-expect-error a field the server type doesn't know
+  photoID: 'ph1',
+}) satisfies StepData
+
 const piece = (id: string, deletedAt?: string): SyncRecord => ({
   kind: 'piece',
   id,
@@ -90,7 +115,14 @@ const step = (
   kind: 'entry',
   id,
   changedAt: T1,
-  data: { id, pieceId, stage: 'glazed', photoId, note: 'Cone 6', deletedAt },
+  data: {
+    id,
+    pieceId,
+    stage: 'glazed',
+    photoId,
+    note: 'Cone 6',
+    deletedAt,
+  } satisfies StepData,
 })
 
 const layer = (
@@ -102,19 +134,34 @@ const layer = (
   kind: 'glazeApp',
   id,
   changedAt: T1,
-  data: { id, pieceId, entryId, glazeId: 'g1', order: 1, deletedAt },
+  data: {
+    id,
+    pieceId,
+    entryId,
+    glazeId: 'g1',
+    order: 1,
+    deletedAt,
+  } satisfies LayerData,
 })
 
 const photoRecord = (
   id: string,
   hash: string,
   deletedAt?: string,
-  extra: Record<string, unknown> = {},
+  extra: Partial<ServerReads['photo']> = {},
 ): SyncRecord => ({
   kind: 'photo',
   id,
   changedAt: T1,
-  data: { id, hash, width: 10, height: 20, takenAt: T1, deletedAt, ...extra },
+  data: {
+    id,
+    hash,
+    width: 10,
+    height: 20,
+    takenAt: T1,
+    deletedAt,
+    ...extra,
+  } satisfies PhotoData,
 })
 
 const glaze = (
@@ -125,7 +172,13 @@ const glaze = (
   kind: 'glaze',
   id,
   changedAt: T1,
-  data: { id, name: `Glaze ${id}`, color: '#9dbbaa', swatchPhotoId, deletedAt },
+  data: {
+    id,
+    name: `Glaze ${id}`,
+    color: '#9dbbaa',
+    swatchPhotoId,
+    deletedAt,
+  } satisfies GlazeData,
 })
 
 // JSON drops the undefined deletedAt, so a live record has none.
@@ -553,7 +606,11 @@ test("a deleted photo that a live combo links as its swatch isn't purged", async
       kind: 'combo',
       id: 'c1',
       changedAt: T1,
-      data: { id: 'c1', layers: ['g1', 'g2'], swatchPhotoId: 'sw1' },
+      data: {
+        id: 'c1',
+        layers: ['g1', 'g2'],
+        swatchPhotoId: 'sw1',
+      } satisfies ComboData,
     },
     photoRecord('sw1', hash, T1, { swatch: 1 }),
   ])
@@ -665,7 +722,7 @@ test('glazes and clays are never purged', async () => {
       kind: 'glaze',
       id: 'g1',
       changedAt: T1,
-      data: { id: 'g1', deletedAt: T1 },
+      data: { id: 'g1', deletedAt: T1 } satisfies Data<'glaze'>,
     },
     {
       kind: 'clay',
