@@ -1,6 +1,8 @@
 import { resetAppDb } from '../test/appDb'
 import { processedPhoto } from '../test/photos'
 import { seedGlaze } from '../test/seed'
+import * as combos from './combos'
+import { comboId } from './combos'
 import { db } from './db'
 import * as glazePlan from './glazePlan'
 import * as ops from './ops'
@@ -11,7 +13,9 @@ import {
   savePieceEdit,
   savePlan,
   saveStepEdit,
+  saveTileCombo,
 } from './saves'
+import { DEFAULT_SETTINGS } from './seed'
 import * as stepEdits from './stepEdits'
 
 beforeEach(() => resetAppDb())
@@ -355,4 +359,60 @@ test('finishNewPiece that fails leaves no piece, no new clay and no new glaze', 
   expect(await db.pieces.count()).toBe(pieceCount)
   expect(await db.clays.count()).toBe(clayCount)
   expect(await db.glazes.count()).toBe(glazeCount)
+})
+
+const swatch = () => ({ ...processedPhoto('crop'), color: '#aabbcc' })
+
+test('saveTileCombo saves a combo of two library glazes', async () => {
+  const top = await seedGlaze('Celadon')
+  const bottom = await seedGlaze('Tenmoku')
+  const id = await saveTileCombo({
+    bottomId: bottom.id,
+    top: { glazeId: top.id },
+    image: swatch(),
+  })
+  expect(id).toBe(comboId([top.id, bottom.id]))
+  expect((await db.combos.get(id))?.layers).toEqual([top.id, bottom.id])
+})
+
+test('saveTileCombo creates a typed top glaze with the default cone', async () => {
+  const bottom = await seedGlaze('Tenmoku')
+  const id = await saveTileCombo({
+    bottomId: bottom.id,
+    top: { newName: 'Shino' },
+    image: swatch(),
+  })
+  const shino = (await db.glazes.toArray()).find((g) => g.name === 'Shino')
+  expect(shino?.cone).toBe(DEFAULT_SETTINGS.defaultCone)
+  expect((await db.combos.get(id))?.layers).toEqual([shino?.id, bottom.id])
+})
+
+test('saveTileCombo reuses a glaze that already has the typed name', async () => {
+  const celadon = await seedGlaze('Celadon')
+  const bottom = await seedGlaze('Tenmoku')
+  const before = await db.glazes.count()
+  const id = await saveTileCombo({
+    bottomId: bottom.id,
+    top: { newName: 'celadon' },
+    image: swatch(),
+  })
+  expect(await db.glazes.count()).toBe(before)
+  expect((await db.combos.get(id))?.layers).toEqual([celadon.id, bottom.id])
+})
+
+test('saveTileCombo that fails leaves no new glaze and no photo', async () => {
+  const bottom = await seedGlaze('Tenmoku')
+  const glazeCount = await db.glazes.count()
+  const photoCount = await db.photos.count()
+  vi.spyOn(combos, 'saveCombo').mockRejectedValueOnce(new Error('quota'))
+  await expect(
+    saveTileCombo({
+      bottomId: bottom.id,
+      top: { newName: 'Shino' },
+      image: swatch(),
+    }),
+  ).rejects.toThrow('quota')
+  expect(await db.glazes.count()).toBe(glazeCount)
+  expect(await db.photos.count()).toBe(photoCount)
+  expect(await db.combos.count()).toBe(0)
 })

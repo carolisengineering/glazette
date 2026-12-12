@@ -1,5 +1,8 @@
 import type { ProcessedImage } from '../photos/process'
+import type { SwatchImage } from '../photos/swatchImage'
+import { saveCombo } from './combos'
 import { db } from './db'
+import { ensureGlaze } from './glazeLibrary'
 import { setGlazePlan } from './glazePlan'
 import { type GlazeRow, resolveGlazeRows } from './glazeRows'
 import {
@@ -203,6 +206,32 @@ export function finishNewPiece(input: {
         clayId,
         glazes,
       })
+    },
+  )
+}
+
+/** The top glaze of a test tile: one from the library, or a newly typed name. */
+export type TopGlazePick = { glazeId: string } | { newName: string }
+
+/**
+ * Saves a combo's swatch from a test tile: the top glaze over the bucket's
+ * glaze. A typed name reuses a live glaze of that name, or creates one, in one
+ * transaction so a failed save leaves no new glaze or photo behind. Returns the
+ * combo's id.
+ */
+export function saveTileCombo(input: {
+  bottomId: string
+  top: TopGlazePick
+  image: SwatchImage
+}): Promise<string> {
+  return db.transaction(
+    'rw',
+    [db.combos, db.glazes, db.settings, db.photos, db.photoBytes],
+    async () => {
+      const { top, bottomId, image } = input
+      const topId =
+        'newName' in top ? await ensureGlaze(top.newName) : top.glazeId
+      return saveCombo([topId, bottomId], image)
     },
   )
 }
