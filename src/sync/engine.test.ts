@@ -9,7 +9,7 @@ import {
 import { GlazetteDB } from '../db/db'
 import { putBackPhoto, putBackPiece } from '../db/putBack'
 import { putBackSwatch } from '../db/putBackSwatch'
-import type { Photo, Piece } from '../db/types'
+import type { Piece } from '../db/types'
 import { setSinkForTests } from '../telemetry/telemetry'
 import { SyncStopped, syncOnce, type Transport } from './engine'
 import { toRecord } from './records'
@@ -1342,32 +1342,57 @@ describe('a swatch a glaze or combo drops in a conflict', () => {
     }
   }
 
-  test('a swatch replaced on purpose stays out of Recently Deleted when its delete arrives in a later pull', async () => {
+  test('a swatch set while the other device syncs goes to Recently Deleted', async () => {
     await sharedGlaze()
     await replaceOnA()
-    let midway: Photo | undefined
+    await editOnB()
+    // A syncs whole between B's pull and B's push, so A has nothing unsynced
+    // when B's later copy of g1 reaches it.
+    let raced = false
+    const racing: Transport = {
+      pull: (since) => server.pull(since),
+      push: async (records) => {
+        if (!raced) {
+          raced = true
+          await syncOnce(a, server, ME)
+        }
+        return server.push(records)
+      },
+    }
+
+    await syncOnce(b, racing, ME)
+    expect(raced).toBe(true)
+    await syncAll('a first')
+
+    await expectDropped('ph1')
+  })
+
+  test('a swatch replaced on purpose can show in Recently Deleted when a split push is pulled in between', async () => {
+    await sharedGlaze()
+    await replaceOnA()
+    let between = false
     const splitting = splitFirstPush(async () => {
       await syncOnce(b, server, ME)
-      midway = await b.photos.get('ph1')
+      between = true
     })
 
     await syncOnce(a, splitting, ME)
-    // B pulled the new swatch without ph1's delete, and left ph1 for A to
-    // release.
-    expect((await b.glazes.get('g1'))?.swatchPhotoId).toBe('ph2')
-    expect(midway).toBeDefined()
-    expect(midway?.deletedAt).toBeUndefined()
+    expect(between).toBe(true)
     await syncOnce(b, server, ME)
     await syncOnce(a, server, ME)
 
+    // B pulled g1 without ph1's delete, so it sent ph1 to Recently Deleted
+    // on g1. Put back can't lose anything: it sends the swatch it replaces
+    // there too.
     for (const db of [a, b]) {
       expect((await db.glazes.get('g1'))?.swatchPhotoId).toBe('ph2')
+      expect((await db.photos.get('ph2'))?.deletedAt).toBeUndefined()
       const old = await db.photos.get('ph1')
       expect(old?.deletedAt).toBeTruthy()
-      expect(old?.lastGlazeId).toBeUndefined()
-      expect(old?.lastColor).toBeUndefined()
+      expect(old?.lastGlazeId).toBe('g1')
     }
-    expect(onServer('photo', 'ph1')?.data.lastGlazeId).toBeUndefined()
+    expect(await dirtyCount(a)).toBe(0)
+    expect(await dirtyCount(b)).toBe(0)
   })
 
   test('a put back whose push is split keeps the swatch it replaced in Recently Deleted on both', async () => {

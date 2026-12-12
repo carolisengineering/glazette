@@ -245,8 +245,6 @@ const isStub = (record: SyncRecord) =>
  * local row, skipping any this version can't use. Written rows end clean.
  * When the two copies of a step, glaze or combo show different photos, the
  * photo on the copy that loses is reported in `dropped`, whichever side lost.
- * The swatch of a local glaze or combo with no unsynced changes isn't
- * reported: the device that replaced it releases it.
  * Nothing is released here: the caller releases the drops once the whole pull
  * is in, so a photo's own record in it is seen first.
  * A stub always wins, whatever its change time (see stubbedRow).
@@ -336,16 +334,15 @@ export function applyRecords(
           ) {
             result.dropped.push(droppedFrom(mine.photoId, row))
           }
-          // This copy's swatch is at risk only when the copy has changes not
-          // yet synced. A copy unchanged here is already on the server, so the
-          // newer record was made knowing its swatch, and the device that made
-          // it releases that swatch itself. Its delete (with any place) comes
-          // in this pull or a later one, so this device leaves the photo be: a
-          // release here could beat that delete and lose its place.
+          // Dropped whether or not this copy has unsynced changes: a device
+          // can sync whole between the other's pull and push, so a clean copy
+          // can hold a swatch the record never saw. A swatch the record
+          // replaced on purpose is usually deleted in the same pull, and the
+          // release skips it. When it isn't, it shows in Recently Deleted,
+          // where putting it back loses nothing.
           if (
             swatched &&
-            mine?.dirty &&
-            typeof mine.swatchPhotoId === 'string' &&
+            typeof mine?.swatchPhotoId === 'string' &&
             mine.swatchPhotoId !== row.swatchPhotoId
           ) {
             result.dropped.push(

@@ -1405,14 +1405,16 @@ describe('glazes and combos report the swatch their losing copy showed', () => {
     expect((await db.glazes.get('g1'))?.swatchPhotoId).toBe('ph2')
   })
 
-  test('a glaze record that wins over an unchanged local copy drops nothing', async () => {
+  test('a glaze record that wins over an unchanged local copy drops its swatch the same way', async () => {
     await localGlaze({ swatchPhotoId: 'ph1', color: '#111111', updatedAt: T1 })
 
     const result = await applyRecords(db, [
       glazeRecord(T2, { swatchPhotoId: 'ph2', color: '#222222' }),
     ])
 
-    expect(result.dropped).toEqual([])
+    expect(result.dropped).toEqual([
+      { photoId: 'ph1', glazeId: 'g1', color: '#111111' },
+    ])
     expect((await db.glazes.get('g1'))?.swatchPhotoId).toBe('ph2')
   })
 

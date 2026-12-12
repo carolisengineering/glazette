@@ -46,9 +46,10 @@ function addTo<T>(map: Map<string, T[]>, key: string, item: T): void {
  * deleted). A live photo that only deleted steps show is deleted, and
  * remembers the step it was on (dropping any old swatch place). A deleted
  * photo without that place gets it from a deleted step. A photo no step shows
- * is left alone: only an actual delete deletes a photo. Merged duplicates are left alone.
- * A live glaze's or combo's swatch counts as shown, like a live step's photo,
- * but a deleted glaze's or combo's doesn't delete it or give it a place.
+ * is left alone: only an actual delete deletes a photo. Merged duplicates are
+ * left alone. A live glaze's or combo's swatch counts as shown, like a live
+ * step's photo, but a deleted glaze's or combo's doesn't delete it or give it
+ * a place.
  *
  * A purged photo (a stub) stays as it is. But if a live step, glaze or combo
  * still shows it, as after restoring a backup from before the purge, and this
