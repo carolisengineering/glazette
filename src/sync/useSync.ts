@@ -81,10 +81,14 @@ function runRecords(move: boolean): Promise<SyncOutcome | undefined> {
     if (status !== 'signed-in' || !email) return undefined
     const counting = countingTransport(fetchTransport)
     const start = performance.now()
-    const outcome = await syncOnce(db, counting.transport, email)
+    let unusable = 0
+    const outcome = await syncOnce(db, counting.transport, email, (n) => {
+      unusable = n
+    })
     track('sync_records', {
       ms: elapsed(start),
       outcome,
+      unusable,
       ...counting.counts(),
     })
     return outcome

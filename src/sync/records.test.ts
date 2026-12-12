@@ -363,6 +363,8 @@ describe('applyRecords follows the later-change rule', () => {
       applied: 1,
       skipped: 0,
       skippedKeys: new Set(),
+      unusable: 0,
+      unusableKinds: new Set(),
       dropped: [],
     })
     const row = await db.pieces.get('p1')
@@ -458,6 +460,8 @@ test("applyRecords skips what it can't use and applies the rest", async () => {
     applied: 1,
     skipped: 3,
     skippedKeys: new Set(['sticker/x1', 'entry/e1', 'piece/p2']),
+    unusable: 3,
+    unusableKinds: new Set(['sticker', 'entry', 'piece']),
     dropped: [],
   })
   expect(await db.glazes.toArray()).toHaveLength(1)
@@ -477,8 +481,38 @@ test('applyRecords names the records it skipped, including ones the local row be
     applied: 1,
     skipped: 3,
     skippedKeys: new Set(['piece/later']),
+    unusable: 2,
+    unusableKinds: new Set(['unknown', 'piece']),
     dropped: [],
   })
+})
+
+test('a record that fails its row check counts as unusable, by kind', async () => {
+  const result = await applyRecords(db, [
+    {
+      kind: 'glaze',
+      id: 'g1',
+      changedAt: T1,
+      data: { id: 'g1', name: 42, color: '#aabbcc' },
+    },
+  ])
+  expect(result.unusable).toBe(1)
+  expect(result.unusableKinds).toEqual(new Set(['glaze']))
+  expect(result.skipped).toBe(1)
+})
+
+test('a record that loses to the local copy is skipped but not unusable', async () => {
+  await db.pieces.add(piece('later', { updatedAt: T3 }))
+  const result = await applyRecords(db, [pieceRecord('later', T2)])
+  expect(result.skipped).toBe(1)
+  expect(result.unusable).toBe(0)
+  expect(result.unusableKinds).toEqual(new Set())
+})
+
+test('a record with no kind counts as unknown', async () => {
+  const result = await applyRecords(db, [null, { id: 'x', kind: 7 }])
+  expect(result.unusable).toBe(2)
+  expect(result.unusableKinds).toEqual(new Set(['unknown']))
 })
 
 test('applyRecords applies records for the same row in order', async () => {
@@ -572,6 +606,8 @@ describe('stubs', () => {
       applied: 1,
       skipped: 0,
       skippedKeys: new Set(),
+      unusable: 0,
+      unusableKinds: new Set(),
       dropped: [],
     })
     expect(await db.photoBytes.get(HASH)).toEqual(held)
@@ -610,6 +646,8 @@ describe('stubs', () => {
       applied: 0,
       skipped: 0,
       skippedKeys: new Set(),
+      unusable: 0,
+      unusableKinds: new Set(),
       dropped: [],
     })
     expect(await db.photos.count()).toBe(0)
@@ -649,6 +687,8 @@ describe('stubs', () => {
       applied: 4,
       skipped: 0,
       skippedKeys: new Set(),
+      unusable: 0,
+      unusableKinds: new Set(),
       dropped: [],
     })
     expect((await db.entries.get('e1'))?.purgedAt).toBe(PURGED)

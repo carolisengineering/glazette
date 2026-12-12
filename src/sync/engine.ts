@@ -11,6 +11,7 @@ import { captureError } from '../telemetry/telemetry'
 import { holdDropped, releaseHeld } from './droppedPhotos'
 import { mergePhotosByHash } from './photoMerge'
 import {
+  type ApplyResult,
   applyRecords,
   clearDirty,
   markAllDirty,
@@ -48,27 +49,53 @@ export type SyncOutcome = 'done' | StopReason
  * photos of the same image, send each photo a step's, glaze's or combo's
  * losing copy showed to Recently Deleted, settle photos against the steps that
  * show them, then push what changed here. Never throws.
+ *
+ * When the sync ends, whatever the outcome, `onUnusable` is called once with
+ * how many pulled or rejected records this version couldn't use, and a
+ * nonzero count is warned about once.
  */
 export async function syncOnce(
   db: GlazetteDB,
   transport: Transport,
   account: string,
+  onUnusable?: (count: number) => void,
 ): Promise<SyncOutcome> {
+  const unusable = { count: 0, kinds: new Set<string>() }
   try {
-    await run(db, transport, account)
+    await run(db, transport, account, unusable)
     return 'done'
   } catch (error) {
     if (error instanceof SyncStopped) return error.reason
     console.error(error)
     captureError(error)
     return 'error'
+  } finally {
+    if (unusable.count > 0) {
+      const kinds = [...unusable.kinds].sort().join(', ')
+      console.warn(
+        `Skipped ${unusable.count} synced records this version can't use (${kinds}).`,
+      )
+    }
+    onUnusable?.(unusable.count)
   }
+}
+
+/** Unusable records added up across a sync's pull pages and pushes. */
+interface UnusableTotal {
+  count: number
+  kinds: Set<string>
+}
+
+function tally(total: UnusableTotal, result: ApplyResult): void {
+  total.count += result.unusable
+  for (const kind of result.unusableKinds) total.kinds.add(kind)
 }
 
 async function run(
   db: GlazetteDB,
   transport: Transport,
   account: string,
+  unusable: UnusableTotal,
 ): Promise<void> {
   // 1. A device that hasn't finished a sync for this account sends everything.
   const state = await db.syncState.get('state')
@@ -89,8 +116,9 @@ async function run(
     // next time.
     if (full) {
       await quietly(db, async () => {
-        const { dropped } = await applyRecords(db, page.records)
-        await holdDropped(db, dropped)
+        const result = await applyRecords(db, page.records)
+        tally(unusable, result)
+        await holdDropped(db, result.dropped)
       })
       for (const record of page.records) {
         if (
@@ -102,8 +130,9 @@ async function run(
       }
     } else {
       await quietly(db, async () => {
-        const { dropped } = await applyRecords(db, page.records)
-        await holdDropped(db, dropped)
+        const result = await applyRecords(db, page.records)
+        tally(unusable, result)
+        await holdDropped(db, result.dropped)
         await db.syncState.update('state', { cursor: page.cursor })
       })
     }
@@ -138,7 +167,9 @@ async function run(
   for (const chunk of inPushes(await readDirty(db))) {
     const { rejected } = await transport.push(chunk)
     await quietly(db, async () => {
-      const { skippedKeys, dropped } = await applyRecords(db, rejected)
+      const result = await applyRecords(db, rejected)
+      tally(unusable, result)
+      const { skippedKeys, dropped } = result
       await holdDropped(db, dropped)
       await clearDirty(
         db,

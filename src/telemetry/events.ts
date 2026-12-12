@@ -61,6 +61,7 @@ export type EventProps = {
     outcome: Outcome
     pushed: number
     pulled: number
+    unusable: number
   }
   sync_photos: {
     ms: number

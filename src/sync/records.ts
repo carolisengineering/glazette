@@ -202,6 +202,13 @@ export interface ApplyResult {
   /** The `kind/id` of each skipped record that has a kind and id. */
   skippedKeys: Set<string>
   /**
+   * How many records failed the envelope check or their row check, so this
+   * version can't use them. Records that lost to the local copy aren't here.
+   */
+  unusable: number
+  /** The kinds of the unusable records; 'unknown' when a record has none. */
+  unusableKinds: Set<string>
+  /**
    * Each photo a step's, glaze's or combo's losing copy showed that the copy
    * kept doesn't, with that step, glaze or combo as its place, or with none
    * when the copy that stays is deleted (see applyRecords and releaseDropped).
@@ -260,6 +267,8 @@ export function applyRecords(
       applied: 0,
       skipped: 0,
       skippedKeys: new Set(),
+      unusable: 0,
+      unusableKinds: new Set(),
       dropped: [],
     }
     const skip = (record: unknown) => {
@@ -276,7 +285,12 @@ export function applyRecords(
         (isStub(record) || ROW_CHECK[record.kind](record.data))
       ) {
         usable.push(record)
-      } else skip(record)
+      } else {
+        skip(record)
+        result.unusable++
+        const kind = (record as { kind?: unknown } | null)?.kind
+        result.unusableKinds.add(typeof kind === 'string' ? kind : 'unknown')
+      }
     }
     for (const [kind, group] of byKind(usable)) {
       const rows = await rowsById(db, kind, group)

@@ -194,6 +194,7 @@ test('signing in syncs once', async () => {
     db,
     expect.anything(),
     'carol@example.com',
+    expect.any(Function),
   )
 })
 
@@ -418,6 +419,7 @@ test('a record sync runs one and ends with it, without the photo transfer', asyn
     db,
     expect.anything(),
     'carol@example.com',
+    expect.any(Function),
   )
   expect(transferPhotos).not.toHaveBeenCalled()
 })
@@ -494,6 +496,7 @@ test('reports one sync_records per record sync with its outcome', async () => {
     outcome: 'offline',
     pushed: 0,
     pulled: 0,
+    unusable: 0,
   })
   expect(reported[0][1].ms).toEqual(expect.any(Number))
 })

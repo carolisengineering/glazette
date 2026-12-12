@@ -214,6 +214,51 @@ test("a row whose rejected copy this version can't use stays waiting", async () 
   expect(onServer('piece', 'p1')?.data.name).toBe('From the future')
 })
 
+describe('unusable records', () => {
+  const bad = (id: string, kind = 'piece'): SyncRecord => ({
+    kind: kind as SyncRecord['kind'],
+    id,
+    changedAt: T2,
+    data: { id, updatedAt: T2 },
+  })
+
+  test('unusable records on two pull pages and a push add up to one report and one warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await a.pieces.add(piece('p1'))
+    const pages = [
+      { records: [bad('x1')], cursor: 1, more: true },
+      { records: [bad('x2', 'entry')], cursor: 2, more: false },
+    ]
+    let page = 0
+    const transport: Transport = {
+      pull: async () => pages[page++],
+      push: async () => ({ rejected: [bad('x3')] }),
+    }
+    const onUnusable = vi.fn()
+
+    expect(await syncOnce(a, transport, ME, onUnusable)).toBe('done')
+
+    expect(onUnusable).toHaveBeenCalledTimes(1)
+    expect(onUnusable).toHaveBeenCalledWith(3)
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith(
+      "Skipped 3 synced records this version can't use (entry, piece).",
+    )
+  })
+
+  test('a sync with nothing unusable reports 0 and warns nothing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await a.pieces.add(piece('p1'))
+    const onUnusable = vi.fn()
+
+    expect(await syncOnce(a, server, ME, onUnusable)).toBe('done')
+
+    expect(onUnusable).toHaveBeenCalledTimes(1)
+    expect(onUnusable).toHaveBeenCalledWith(0)
+    expect(warn).not.toHaveBeenCalled()
+  })
+})
+
 test("a stale device can't bring back a deleted piece", async () => {
   // Both devices restored the same backup.
   await a.pieces.add(piece('p1', { updatedAt: T1 }))
