@@ -7,13 +7,15 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { comboId } from '../db/combos'
-import { db, newId } from '../db/db'
-import { ensureDefaults } from '../db/ops'
+import { db } from '../db/db'
 import { DEFAULT_GLAZE_COLOR } from '../db/seed'
 import type { ProcessedImage } from '../photos/process'
 import { processImage } from '../photos/process'
 import { storePhoto } from '../photos/store'
 import { makeSwatch } from '../photos/swatchImage'
+import { resetAppDb, stubObjectUrls } from '../test/appDb'
+import { processedPhoto } from '../test/photos'
+import { seedFiredPiece, seedGlaze } from '../test/seed'
 import { AddCombos } from './AddCombos'
 
 vi.mock('../photos/process', async (importOriginal) => ({
@@ -31,29 +33,22 @@ vi.mock('../components/PhotoImg', () => ({
   ),
 }))
 
-function photo(tag: string): ProcessedImage {
-  return {
-    blob: new Blob([tag], { type: 'image/jpeg' }),
-    thumb: new Blob([`t${tag}`], { type: 'image/jpeg' }),
-    hash: `hash-${tag}`,
+const photo = (tag: string): ProcessedImage =>
+  processedPhoto(tag, {
     width: 4000,
     height: 3000,
     takenAt: new Date().toISOString(),
-  }
-}
+  })
 
 let crops = 0
 let tiles: ProcessedImage
 
 beforeEach(async () => {
   tiles = photo('tiles')
-  URL.createObjectURL = vi.fn((blob: Blob) =>
+  await resetAppDb()
+  stubObjectUrls((blob) =>
     blob === tiles.blob ? 'blob:tiles' : 'blob:preview',
   )
-  URL.revokeObjectURL = vi.fn()
-  await db.delete()
-  await db.open()
-  await ensureDefaults()
   crops = 0
   vi.mocked(processImage).mockResolvedValue(tiles)
   vi.mocked(makeSwatch).mockImplementation(async () => {
@@ -66,11 +61,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function addGlaze(name: string) {
-  const id = newId()
-  await db.glazes.add({ id, name, color: '#D8C7A6' })
-  return id
-}
+const addGlaze = async (name: string) => (await seedGlaze(name)).id
 
 async function glazes() {
   return {
@@ -88,36 +79,8 @@ function setup() {
 }
 
 /** A fired piece wearing these glazes, top first, with a photo on this device. */
-async function firedPiece(layers: string[], tag = 'pot') {
-  const pieceId = newId()
-  const now = new Date().toISOString()
-  await db.pieces.add({ id: pieceId, createdAt: now, updatedAt: now })
-  const glazedId = newId()
-  await db.entries.add({
-    id: glazedId,
-    pieceId,
-    stage: 'glazed',
-    date: '2026-10-01',
-  })
-  await db.glazeApps.bulkAdd(
-    layers.map((glazeId, order) => ({
-      id: newId(),
-      entryId: glazedId,
-      pieceId,
-      glazeId,
-      order,
-    })),
-  )
-  const photoId = await storePhoto(photo(tag))
-  await db.entries.add({
-    id: newId(),
-    pieceId,
-    stage: 'fired',
-    date: '2026-10-10',
-    photoId,
-  })
-  return photoId
-}
+const firedPiece = (layers: string[], tag = 'pot') =>
+  seedFiredPiece(layers, photo(tag))
 
 /** Picks From a piece, then the photo with this caption; resolves to the crop. */
 async function fromPiece(caption: string) {
