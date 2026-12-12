@@ -138,6 +138,7 @@ export function StageStrip({ pieceId, photo, exit, onChangePiece }: Props) {
         'rw',
         [
           db.glazes,
+          db.settings,
           db.entries,
           db.glazeApps,
           db.pieces,
@@ -145,9 +146,7 @@ export function StageStrip({ pieceId, photo, exit, onChangePiece }: Props) {
           db.photoBytes,
         ],
         async () => {
-          const glazes = showGlazes
-            ? await resolveGlazeRows(rows, settings?.defaultCone ?? '6')
-            : undefined
+          const glazes = showGlazes ? await resolveGlazeRows(rows) : undefined
           await addStageEntry({
             pieceId,
             stage,

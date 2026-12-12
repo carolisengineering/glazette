@@ -1,8 +1,9 @@
 import { db } from './db'
+import { ensureGlaze } from './glazeLibrary'
 import { layerDetails } from './layerDetails'
-import { type GlazeInput, upsertGlaze } from './ops'
+import type { GlazeInput } from './ops'
 import { notDeleted, type PlanLayerView } from './queries'
-import { DEFAULT_GLAZE_COLOR } from './seed'
+import { nameKey } from './rowChecks'
 import type { GlazeApplication } from './types'
 
 export interface GlazeRow {
@@ -28,39 +29,39 @@ export const newGlazeRow = (): GlazeRow => ({
   name: '',
 })
 
+/** A row's trimmed note, or undefined when there is none. */
+const rowNote = (row: GlazeRow): string | undefined =>
+  row.note?.trim() || undefined
+
+/** The row's glaze: its id when it has one, otherwise its name ignoring case and spacing. */
+const rowGlazeKey = (row: GlazeRow): string => row.glazeId ?? nameKey(row.name)
+
 /**
  * Match each row to a library glaze (by id, then name ignoring case) or create
  * it once. Blank rows are skipped, but a row that already points at a glaze is
  * kept even without a name: its library glaze may not have synced yet.
  */
-export async function resolveGlazeRows(
-  rows: GlazeRow[],
-  cone: string,
-): Promise<GlazeInput> {
-  const live = (await db.glazes.toArray()).filter(notDeleted)
-  const byName = new Map(live.map((g) => [g.name.trim().toLowerCase(), g.id]))
+export async function resolveGlazeRows(rows: GlazeRow[]): Promise<GlazeInput> {
   const out: GlazeInput = []
   for (const row of rows) {
     if (isBlankRow(row)) continue
-    const name = row.name.trim()
-    let glazeId = row.glazeId
-    if (!glazeId) {
-      const key = name.toLowerCase()
-      glazeId = byName.get(key)
-      if (!glazeId) {
-        glazeId = await upsertGlaze({ name, cone, color: DEFAULT_GLAZE_COLOR })
-        byName.set(key, glazeId)
-      }
-    }
     out.push({
-      glazeId,
+      glazeId: row.glazeId ?? (await ensureGlaze(row.name)),
       dips: row.dips,
       method: row.method,
-      note: row.note?.trim() || undefined,
+      note: rowNote(row),
     })
   }
   return out
 }
+
+/** What a set of rows saves as, ignoring keys, blank rows, case and spacing. */
+export const savedForm = (rows: GlazeRow[] | undefined): string =>
+  JSON.stringify(
+    (rows ?? [])
+      .filter((r) => !isBlankRow(r))
+      .map((r) => [rowGlazeKey(r), r.dips, r.method, rowNote(r)]),
+  )
 
 /**
  * The inverse of `resolveGlazeRows`: a step's live layers as editable rows. A

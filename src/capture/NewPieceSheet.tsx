@@ -57,7 +57,6 @@ export function NewPieceSheet({
     async () => ({ clayId: await liveDefaultClayId() }),
     [],
   )
-  const settings = useLiveQuery(() => db.settings.get('app'), [])
   const [name, setName] = useState('')
   const [form, setForm] = useState<Form>()
   const clay = useClayPick(defaults?.clayId)
@@ -130,6 +129,7 @@ export function NewPieceSheet({
         'rw',
         [
           db.glazes,
+          db.settings,
           db.entries,
           db.glazeApps,
           db.pieces,
@@ -137,9 +137,7 @@ export function NewPieceSheet({
           db.photoBytes,
         ],
         async () => {
-          const glazes = showGlazes
-            ? await resolveGlazeRows(rows, settings?.defaultCone ?? '6')
-            : []
+          const glazes = showGlazes ? await resolveGlazeRows(rows) : []
           if (pieceId) {
             const patch: Parameters<typeof updatePiece>[1] = {}
             if (trimmed) patch.name = trimmed

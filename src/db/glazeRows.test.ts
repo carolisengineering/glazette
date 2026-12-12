@@ -1,6 +1,12 @@
 import { resetAppDb } from '../test/appDb'
 import { db } from './db'
-import { loadGlazeRows, resolveGlazeRows, rowsFromPlan } from './glazeRows'
+import {
+  loadGlazeRows,
+  newGlazeRow,
+  resolveGlazeRows,
+  rowsFromPlan,
+  savedForm,
+} from './glazeRows'
 import { setStepGlazes } from './stepEdits'
 
 beforeEach(async () => {
@@ -78,7 +84,7 @@ test('a layer whose library glaze has not synced yet survives load, resolve and 
   const before = await db.glazeApps.toArray()
   const rows = await loadGlazeRows('e1')
   expect(rows[1]).toMatchObject({ glazeId: 'gMissing', name: '' })
-  const glazes = await resolveGlazeRows(rows, '6')
+  const glazes = await resolveGlazeRows(rows)
   expect(glazes.map((g) => g.glazeId)).toEqual(['gA', 'gMissing', 'gA'])
   expect(await setStepGlazes('e1', glazes)).toBe(false)
   expect(await db.glazeApps.toArray()).toEqual(before)
@@ -117,7 +123,30 @@ test('rowsFromPlan makes editable rows with stable keys', () => {
 test('rows from a plan with an unsynced glaze resolve back to the same glazeId', async () => {
   const out = await resolveGlazeRows(
     rowsFromPlan([{ glazeId: 'gone', name: '', color: '#000000' }]),
-    '6',
   )
   expect(out).toMatchObject([{ glazeId: 'gone' }])
+})
+
+test('savedForm ignores keys, blank rows, case and spacing', () => {
+  const a = [{ key: '1', name: ' Celadon ', note: ' thick ' }, newGlazeRow()]
+  const b = [{ key: '2', name: 'celadon', note: 'thick' }]
+  expect(savedForm(a)).toBe(savedForm(b))
+  expect(savedForm([{ key: '1', name: 'Celadon', dips: 2 }])).not.toBe(
+    savedForm(b),
+  )
+  expect(savedForm(undefined)).toBe(savedForm([]))
+})
+
+test('a row that already has a glaze id is kept even with a blank name', async () => {
+  expect(
+    await resolveGlazeRows([{ key: '1', glazeId: 'g-remote', name: '' }]),
+  ).toEqual([
+    {
+      glazeId: 'g-remote',
+      dips: undefined,
+      method: undefined,
+      note: undefined,
+    },
+  ])
+  expect(await db.glazes.count()).toBe(0)
 })

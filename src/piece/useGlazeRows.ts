@@ -1,26 +1,12 @@
 import Dexie from 'dexie'
 import { useEffect, useMemo, useState } from 'react'
-import { db } from '../db/db'
 import {
   type GlazeRow,
-  isBlankRow,
   loadGlazeRows,
   resolveGlazeRows,
+  savedForm,
 } from '../db/glazeRows'
 import { setStepGlazes } from '../db/stepEdits'
-
-/** What a row saves as, ignoring its key, blank rows and spacing. */
-const saved = (rows: GlazeRow[] | undefined): string =>
-  JSON.stringify(
-    (rows ?? [])
-      .filter((r) => !isBlankRow(r))
-      .map((r) => [
-        r.glazeId ?? r.name.trim().toLowerCase(),
-        r.dips,
-        r.method,
-        r.note?.trim() || undefined,
-      ]),
-  )
 
 /**
  * A glaze step's layers as editable rows, for Edit piece and the step sheet.
@@ -54,7 +40,7 @@ export function useGlazeRows(stepId: string | undefined): {
   }, [stepId])
 
   const changed = useMemo(
-    () => rows !== undefined && saved(rows) !== saved(loaded),
+    () => rows !== undefined && savedForm(rows) !== savedForm(loaded),
     [rows, loaded],
   )
   return { rows, setRows, changed }
@@ -74,6 +60,5 @@ export async function saveGlazeRows(
   if (!Dexie.currentTransaction) {
     throw new Error('saveGlazeRows must run inside a transaction')
   }
-  const cone = (await db.settings.get('app'))?.defaultCone ?? '6'
-  return setStepGlazes(stepId, await resolveGlazeRows(rows, cone))
+  return setStepGlazes(stepId, await resolveGlazeRows(rows))
 }

@@ -43,8 +43,7 @@ export function PlanSheet({ piece, planLayers, onClose }: Props) {
           // A piece deleted meanwhile gets no plan, and no library glazes either.
           const current = await db.pieces.get(piece.id)
           if (!current || current.deletedAt) return false
-          const cone = (await db.settings.get('app'))?.defaultCone ?? '6'
-          return setGlazePlan(piece.id, await resolveGlazeRows(rows, cone))
+          return setGlazePlan(piece.id, await resolveGlazeRows(rows))
         },
       )
       if (changed) track('piece_edited', { part: 'plan' })
