@@ -7,13 +7,15 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { comboId } from '../db/combos'
-import { db, newId } from '../db/db'
-import { ensureDefaults } from '../db/ops'
+import { db } from '../db/db'
 import type { Combo, Glaze } from '../db/types'
 import type { ProcessedImage } from '../photos/process'
 import { processImage } from '../photos/process'
 import { storePhoto } from '../photos/store'
 import { makeSwatch } from '../photos/swatchImage'
+import { resetAppDb, stubObjectUrls } from '../test/appDb'
+import { processedPhoto } from '../test/photos'
+import { seedFiredPiece, seedGlaze } from '../test/seed'
 import { ComboSheet } from './ComboSheet'
 
 vi.mock('../photos/process', async (importOriginal) => ({
@@ -27,23 +29,16 @@ vi.mock('../components/PhotoImg', () => ({
   ),
 }))
 
-function photo(tag: string): ProcessedImage {
-  return {
-    blob: new Blob([tag], { type: 'image/jpeg' }),
-    thumb: new Blob([`t${tag}`], { type: 'image/jpeg' }),
-    hash: `hash-${tag}`,
+const photo = (tag: string): ProcessedImage =>
+  processedPhoto(tag, {
     width: 4000,
     height: 3000,
     takenAt: new Date().toISOString(),
-  }
-}
+  })
 
 beforeEach(async () => {
-  URL.createObjectURL = vi.fn(() => 'blob:preview')
-  URL.revokeObjectURL = vi.fn()
-  await db.delete()
-  await db.open()
-  await ensureDefaults()
+  await resetAppDb()
+  stubObjectUrls(() => 'blob:preview')
   vi.mocked(processImage).mockResolvedValue(photo('new'))
   vi.mocked(makeSwatch).mockResolvedValue({ ...photo('crop'), color: '#abc' })
 })
@@ -52,16 +47,10 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function addGlaze(name: string): Promise<Glaze> {
-  const glaze = { id: newId(), name, color: '#D8C7A6' }
-  await db.glazes.add(glaze)
-  return glaze
-}
-
 /** Celadon over Tenmoku, with a swatch photo. */
 async function celadonOverTenmoku() {
-  const tenmoku = await addGlaze('Tenmoku')
-  const celadon = await addGlaze('Celadon')
+  const tenmoku = await seedGlaze('Tenmoku')
+  const celadon = await seedGlaze('Celadon')
   const old = await storePhoto(photo('old'))
   await db.photos.update(old, { swatch: 1 })
   const combo: Combo = {
@@ -74,36 +63,8 @@ async function celadonOverTenmoku() {
 }
 
 /** A fired piece wearing these glazes, top first, with a photo on this device. */
-async function firedPiece(layers: string[], tag: string) {
-  const pieceId = newId()
-  const now = new Date().toISOString()
-  await db.pieces.add({ id: pieceId, createdAt: now, updatedAt: now })
-  const glazedId = newId()
-  await db.entries.add({
-    id: glazedId,
-    pieceId,
-    stage: 'glazed',
-    date: '2026-10-01',
-  })
-  await db.glazeApps.bulkAdd(
-    layers.map((glazeId, order) => ({
-      id: newId(),
-      entryId: glazedId,
-      pieceId,
-      glazeId,
-      order,
-    })),
-  )
-  const photoId = await storePhoto(photo(tag))
-  await db.entries.add({
-    id: newId(),
-    pieceId,
-    stage: 'fired',
-    date: '2026-10-10',
-    photoId,
-  })
-  return photoId
-}
+const firedPiece = (layers: string[], tag: string) =>
+  seedFiredPiece(layers, photo(tag))
 
 function setup(combo: Combo, layers: Glaze[]) {
   const onClose = vi.fn()
@@ -165,7 +126,7 @@ test('delete asks, then removes the combo', async () => {
 
 test('From a piece offers only pieces with this exact stack', async () => {
   const { tenmoku, celadon, combo } = await celadonOverTenmoku()
-  const oatmeal = await addGlaze('Oatmeal')
+  const oatmeal = await seedGlaze('Oatmeal')
   const match = await firedPiece([celadon.id, tenmoku.id], 'match')
   await firedPiece([tenmoku.id, celadon.id], 'flipped')
   await firedPiece([celadon.id, tenmoku.id, oatmeal.id], 'three')
