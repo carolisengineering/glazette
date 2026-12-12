@@ -5,7 +5,13 @@ import { db } from './db'
 import * as glazePlan from './glazePlan'
 import * as ops from './ops'
 import { addStageEntry, createPiece, softDelete } from './ops'
-import { logStage, savePieceEdit, savePlan, saveStepEdit } from './saves'
+import {
+  finishNewPiece,
+  logStage,
+  savePieceEdit,
+  savePlan,
+  saveStepEdit,
+} from './saves'
 import * as stepEdits from './stepEdits'
 
 beforeEach(() => resetAppDb())
@@ -255,6 +261,98 @@ test('savePieceEdit that fails leaves the piece, no new clay and no new glaze', 
     }),
   ).rejects.toThrow('quota')
   expect((await db.pieces.get(pieceId))?.name).toBe('Mug')
+  expect(await db.clays.count()).toBe(clayCount)
+  expect(await db.glazes.count()).toBe(glazeCount)
+})
+
+test('finishNewPiece creates a piece at the stage with a typed clay and glazes', async () => {
+  const celadon = await seedGlaze('Celadon')
+  const clayCount = await db.clays.count()
+  const glazeCount = await db.glazes.count()
+  const id = await finishNewPiece({
+    stage: 'glazed',
+    name: ' Bowl ',
+    form: 'bowl',
+    clay: { newName: 'Porcelain' },
+    glazeRows: [
+      { key: '1', glazeId: celadon.id, name: 'Celadon' },
+      { key: '2', name: 'Tenmoku' },
+    ],
+  })
+  const porcelain = (await db.clays.toArray()).find(
+    (c) => c.name === 'Porcelain',
+  )
+  const tenmoku = (await db.glazes.toArray()).find((g) => g.name === 'Tenmoku')
+  expect(await db.pieces.get(id)).toMatchObject({
+    name: 'Bowl',
+    form: 'bowl',
+    clayId: porcelain?.id,
+  })
+  const step = (await db.entries.where('pieceId').equals(id).toArray()).find(
+    (e) => e.stage === 'glazed',
+  )
+  expect(step).toBeDefined()
+  const layers = (
+    await db.glazeApps
+      .where('entryId')
+      .equals(step?.id ?? '')
+      .toArray()
+  )
+    .sort((a, b) => a.order - b.order)
+    .map((a) => a.glazeId)
+  expect(layers).toEqual([celadon.id, tenmoku?.id])
+  expect(await db.clays.count()).toBe(clayCount + 1)
+  expect(await db.glazes.count()).toBe(glazeCount + 1)
+})
+
+test('finishNewPiece on an existing piece changes only the fields that were given', async () => {
+  const pieceId = await createPiece({ name: 'Mug', form: 'mug' })
+  const clay = (await db.clays.toArray())[0]
+  const id = await finishNewPiece({
+    pieceId,
+    stage: 'thrown',
+    clay: { id: clay.id },
+  })
+  expect(id).toBe(pieceId)
+  expect(await db.pieces.get(pieceId)).toMatchObject({
+    name: 'Mug',
+    form: 'mug',
+    clayId: clay.id,
+  })
+})
+
+test('finishNewPiece on an existing piece adds the glazes to its glaze step', async () => {
+  const celadon = await seedGlaze('Celadon')
+  const pieceId = await createPiece({ name: 'Mug', stage: 'glazed' })
+  await finishNewPiece({
+    pieceId,
+    stage: 'glazed',
+    glazeRows: [{ key: '1', glazeId: celadon.id, name: 'Celadon' }],
+  })
+  const apps = await db.glazeApps.where('pieceId').equals(pieceId).toArray()
+  expect(apps.map((a) => a.glazeId)).toEqual([celadon.id])
+})
+
+test('finishNewPiece with no glaze rows creates the piece and no layers', async () => {
+  const id = await finishNewPiece({ stage: 'thrown', name: 'Plain' })
+  expect((await db.pieces.get(id))?.name).toBe('Plain')
+  expect(await db.glazeApps.where('pieceId').equals(id).count()).toBe(0)
+})
+
+test('finishNewPiece that fails leaves no piece, no new clay and no new glaze', async () => {
+  const pieceCount = await db.pieces.count()
+  const clayCount = await db.clays.count()
+  const glazeCount = await db.glazes.count()
+  vi.spyOn(ops, 'createPiece').mockRejectedValueOnce(new Error('quota'))
+  await expect(
+    finishNewPiece({
+      stage: 'glazed',
+      name: 'Lost',
+      clay: { newName: 'Porcelain' },
+      glazeRows: [{ key: '1', name: 'Tenmoku' }],
+    }),
+  ).rejects.toThrow('quota')
+  expect(await db.pieces.count()).toBe(pieceCount)
   expect(await db.clays.count()).toBe(clayCount)
   expect(await db.glazes.count()).toBe(glazeCount)
 })

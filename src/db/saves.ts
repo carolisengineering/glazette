@@ -2,7 +2,13 @@ import type { ProcessedImage } from '../photos/process'
 import { db } from './db'
 import { setGlazePlan } from './glazePlan'
 import { type GlazeRow, resolveGlazeRows } from './glazeRows'
-import { addStageEntry, updatePiece, upsertClay } from './ops'
+import {
+  addGlazesToPiece,
+  addStageEntry,
+  createPiece,
+  updatePiece,
+  upsertClay,
+} from './ops'
 import {
   type PhotoSwap,
   type StepDetails,
@@ -104,6 +110,14 @@ export function saveStepEdit(
 /** A clay the user chose: an existing one, or a newly typed name to create. */
 export type ClayChoice = { id: string } | { newName: string }
 
+/** The id of a chosen clay, creating a typed one. Run inside a transaction. */
+async function clayIdOf(
+  clay: ClayChoice | undefined,
+): Promise<string | undefined> {
+  if (!clay) return undefined
+  return 'id' in clay ? clay.id : upsertClay(clay.newName)
+}
+
 /**
  * Saves a piece's name, form and clay, and (only when `glazes` is given) the
  * glaze layers of its glaze step, creating any typed clay or glazes, in one
@@ -122,11 +136,7 @@ export function savePieceEdit(input: {
     [db.pieces, db.clays, db.entries, db.glazeApps, db.glazes, db.settings],
     async () => {
       const { clay, glazes } = input
-      const clayId = !clay
-        ? undefined
-        : 'id' in clay
-          ? clay.id
-          : await upsertClay(clay.newName)
+      const clayId = await clayIdOf(clay)
       await updatePiece(input.pieceId, {
         name: input.name,
         form: input.form,
@@ -139,6 +149,60 @@ export function savePieceEdit(input: {
           )
         : false
       return { glazesChanged }
+    },
+  )
+}
+
+/**
+ * Finishes the New piece sheet: creates the piece at `stage`, or (with
+ * `pieceId`) fills in the details of one the camera flow already created and
+ * adds the glazes to its glaze step. Creates any typed clay or glazes in one
+ * transaction so a failed save leaves nothing behind. On an existing piece only
+ * the fields that were given change. Returns the piece's id.
+ */
+export function finishNewPiece(input: {
+  pieceId?: string
+  stage: Stage
+  name?: string
+  form?: Piece['form']
+  clay?: ClayChoice
+  glazeRows?: GlazeRow[]
+}): Promise<string> {
+  return db.transaction(
+    'rw',
+    [
+      db.glazes,
+      db.settings,
+      db.clays,
+      db.entries,
+      db.glazeApps,
+      db.pieces,
+      db.photos,
+      db.photoBytes,
+    ],
+    async () => {
+      const { pieceId, stage, form } = input
+      const name = input.name?.trim()
+      const clayId = await clayIdOf(input.clay)
+      const glazes = input.glazeRows
+        ? await resolveGlazeRows(input.glazeRows)
+        : []
+      if (pieceId) {
+        const patch: Parameters<typeof updatePiece>[1] = {}
+        if (name) patch.name = name
+        if (form) patch.form = form
+        if (clayId) patch.clayId = clayId
+        await updatePiece(pieceId, patch)
+        await addGlazesToPiece(pieceId, glazes)
+        return pieceId
+      }
+      return createPiece({
+        stage,
+        name: name || undefined,
+        form,
+        clayId,
+        glazes,
+      })
     },
   )
 }
