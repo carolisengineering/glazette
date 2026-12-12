@@ -204,6 +204,17 @@ async function download(db: GlazetteDB, transport: PhotoTransport) {
   return ok
 }
 
+/**
+ * The bytes the server sent aren't the photo they were asked for. The photo
+ * keeps waiting to download and is tried again on the next sync.
+ */
+export class DownloadMismatch extends Error {
+  constructor(hash: string) {
+    super(`Download doesn't match photo ${hash}.`)
+    this.name = 'DownloadMismatch'
+  }
+}
+
 async function downloadOne(
   db: GlazetteDB,
   transport: PhotoTransport,
@@ -220,8 +231,7 @@ async function downloadOne(
   // Not uploaded yet. A later sync picks it up.
   if (!blob) return
   if ((await sha256(blob)) !== row.hash) {
-    console.error(`Discarded a download that doesn't match photo ${row.hash}.`)
-    return
+    throw new DownloadMismatch(row.hash)
   }
   const thumb = (await transport.download(row.hash, 'thumb')) ?? blob
 

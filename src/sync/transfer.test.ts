@@ -9,7 +9,7 @@ import { SyncStopped } from './engine'
 import type { PhotoTransport } from './photoTransport'
 import { createTestPhotoServer } from './testPhotoServer'
 import { onLocalChange, quietly } from './track'
-import { transferPhotos } from './transfer'
+import { DownloadMismatch, transferPhotos } from './transfer'
 
 // Hands back real Blobs where fake-indexeddb would lose their bytes.
 let real: ReturnType<typeof realBlobs>
@@ -413,18 +413,47 @@ test('a missing thumbnail falls back to the full image', async () => {
   expect((await db.photos.get('a'))?.needsDownload).toBeUndefined()
 })
 
-test('a corrupted download is thrown away', async () => {
+test('a corrupted download is thrown away and the sync fails', async () => {
   const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const captured: unknown[] = []
+  setSinkForTests({
+    capture: () => {},
+    identify: () => {},
+    reset: () => {},
+    register: () => {},
+    captureException: (e) => captured.push(e),
+  })
   await serverHolds(server, 'clay one')
   await seed(db, [await withoutBytes('a', 'clay one')])
   const corrupting: PhotoTransport = {
     ...server,
     download: async () => new Blob(['something else']),
   }
-  expect(await transferPhotos(db, corrupting)).toBe('done')
+  expect(await transferPhotos(db, corrupting)).toBe('error')
   expect((await db.photos.get('a'))?.needsDownload).toBe(1)
   expect(await db.photoBytes.count()).toBe(0)
   expect(error).toHaveBeenCalledTimes(1)
+  expect(captured).toHaveLength(1)
+  expect(captured[0]).toBeInstanceOf(DownloadMismatch)
+})
+
+test('a mismatched download does not stop the other photos', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  await serverHolds(server, 'clay one')
+  await serverHolds(server, 'clay two')
+  const a = await withoutBytes('a', 'clay one')
+  await seed(db, [a, await withoutBytes('b', 'clay two')])
+  const corruptingA: PhotoTransport = {
+    ...server,
+    download: async (hash, kind) =>
+      hash === a.hash
+        ? new Blob(['something else'])
+        : server.download(hash, kind),
+  }
+  expect(await transferPhotos(db, corruptingA)).toBe('error')
+  expect((await db.photos.get('a'))?.needsDownload).toBe(1)
+  expect((await db.photos.get('b'))?.needsDownload).toBeUndefined()
+  expect(await db.photoBytes.count()).toBe(1)
 })
 
 test('a photo not uploaded yet waits quietly', async () => {
