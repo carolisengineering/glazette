@@ -4,8 +4,9 @@ import { seedGlaze } from '../test/seed'
 import { db } from './db'
 import * as glazePlan from './glazePlan'
 import * as ops from './ops'
-import { createPiece, softDelete } from './ops'
-import { logStage, savePlan } from './saves'
+import { addStageEntry, createPiece, softDelete } from './ops'
+import { logStage, savePlan, saveStepEdit } from './saves'
+import * as stepEdits from './stepEdits'
 
 beforeEach(() => resetAppDb())
 afterEach(() => vi.restoreAllMocks())
@@ -109,4 +110,75 @@ test('logStage that fails leaves no step, no photo and no new glaze', async () =
   expect(await db.glazes.count()).toBe(before.glazes)
   expect(await db.entries.count()).toBe(before.entries)
   expect(await db.photos.count()).toBe(0)
+})
+
+async function seedGlazedStep() {
+  const celadon = await seedGlaze('Celadon')
+  const pieceId = await createPiece({ name: 'Mug' })
+  const entryId = await addStageEntry({
+    pieceId,
+    stage: 'glazed',
+    photo: processedPhoto('old'),
+    glazes: [{ glazeId: celadon.id }],
+  })
+  return { pieceId, entryId, celadon }
+}
+
+test('saveStepEdit saves the note and date, swaps the photo, and replaces the layers', async () => {
+  const { entryId } = await seedGlazedStep()
+  const oldPhotoId = (await db.entries.get(entryId))?.photoId
+  const result = await saveStepEdit({
+    entryId,
+    note: 'second coat',
+    date: '2026-03-04',
+    photo: processedPhoto('new'),
+    glazes: { stepId: entryId, rows: [{ key: '1', name: 'Tenmoku' }] },
+  })
+  const entry = await db.entries.get(entryId)
+  expect(entry?.note).toBe('second coat')
+  expect(entry?.date).toBeDefined()
+  expect(entry?.photoId).toBeDefined()
+  expect(entry?.photoId).not.toBe(oldPhotoId)
+  const tenmoku = (await db.glazes.toArray()).find((g) => g.name === 'Tenmoku')
+  const live = (await db.glazeApps.where('entryId').equals(entryId).toArray())
+    .filter((a) => !a.deletedAt)
+    .map((a) => a.glazeId)
+  expect(live).toEqual([tenmoku?.id])
+  expect(result.glazesChanged).toBe(true)
+  expect(result.swap).toBeDefined()
+})
+
+test('saveStepEdit without glazes leaves the layers untouched', async () => {
+  const { entryId } = await seedGlazedStep()
+  const before = await db.glazeApps.where('entryId').equals(entryId).toArray()
+  const result = await saveStepEdit({
+    entryId,
+    note: 'changed',
+    date: undefined,
+  })
+  expect(result.glazesChanged).toBe(false)
+  expect((await db.entries.get(entryId))?.note).toBe('changed')
+  expect(await db.glazeApps.where('entryId').equals(entryId).toArray()).toEqual(
+    before,
+  )
+})
+
+test('saveStepEdit that fails leaves the note, the layers and the library as they were', async () => {
+  const { entryId } = await seedGlazedStep()
+  const glazeCount = await db.glazes.count()
+  const layers = await db.glazeApps.where('entryId').equals(entryId).toArray()
+  vi.spyOn(stepEdits, 'setStepGlazes').mockRejectedValueOnce(new Error('quota'))
+  await expect(
+    saveStepEdit({
+      entryId,
+      note: 'lost',
+      date: undefined,
+      glazes: { stepId: entryId, rows: [{ key: '1', name: 'Tenmoku' }] },
+    }),
+  ).rejects.toThrow('quota')
+  expect((await db.entries.get(entryId))?.note).toBeUndefined()
+  expect(await db.glazes.count()).toBe(glazeCount)
+  expect(await db.glazeApps.where('entryId').equals(entryId).toArray()).toEqual(
+    layers,
+  )
 })

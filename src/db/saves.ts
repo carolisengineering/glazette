@@ -3,6 +3,12 @@ import { db } from './db'
 import { setGlazePlan } from './glazePlan'
 import { type GlazeRow, resolveGlazeRows } from './glazeRows'
 import { addStageEntry } from './ops'
+import {
+  type PhotoSwap,
+  type StepDetails,
+  saveStepDetails,
+  setStepGlazes,
+} from './stepEdits'
 import type { Stage } from './types'
 
 /**
@@ -55,6 +61,42 @@ export function logStage(input: {
         note: input.note,
         glazes,
       })
+    },
+  )
+}
+
+/**
+ * Saves a step's note, date and photo, and (only when `glazes` is given) the
+ * glaze layers of the piece's glaze step, creating any typed glazes, in one
+ * transaction so a failed save leaves nothing behind. Returns the photo swap, if
+ * the photo replaced another, and whether the layers changed.
+ */
+export function saveStepEdit(
+  input: Pick<StepDetails, 'entryId' | 'note' | 'date' | 'photo'> & {
+    glazes?: { stepId: string; rows: GlazeRow[] }
+  },
+): Promise<{ swap: PhotoSwap | undefined; glazesChanged: boolean }> {
+  return db.transaction(
+    'rw',
+    [
+      db.pieces,
+      db.entries,
+      db.glazeApps,
+      db.glazes,
+      db.settings,
+      db.photos,
+      db.photoBytes,
+    ],
+    async () => {
+      const { glazes, ...details } = input
+      const swap = await saveStepDetails(details)
+      const glazesChanged = glazes
+        ? await setStepGlazes(
+            glazes.stepId,
+            await resolveGlazeRows(glazes.rows),
+          )
+        : false
+      return { swap, glazesChanged }
     },
   )
 }
