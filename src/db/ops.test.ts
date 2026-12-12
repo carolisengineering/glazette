@@ -18,6 +18,7 @@ import {
   updatePiece,
   upsertClay,
 } from './ops'
+import { buildPieceViews } from './queries'
 import { currentStage, STAGES } from './stage'
 import type { Settings } from './types'
 
@@ -292,10 +293,19 @@ test('upsertClay rejects a blank name', async () => {
 })
 
 test('softDelete sets deletedAt and filtered queries exclude it', async () => {
+  const kept = await createPiece({})
   const id = await createPiece({})
   await softDelete('pieces', id)
   expect((await db.pieces.get(id))?.deletedAt).toBeTruthy()
-  expect(await db.pieces.filter((p) => !p.deletedAt).toArray()).toHaveLength(0)
+  // The shelf's own join, so the test fails if it stops dropping deleted pieces.
+  const views = buildPieceViews(
+    await db.pieces.toArray(),
+    await db.entries.toArray(),
+    await db.glazeApps.toArray(),
+    await db.glazes.toArray(),
+    await db.clays.toArray(),
+  )
+  expect(views.map((v) => v.piece.id)).toEqual([kept])
 })
 
 test('upsertClay("white STONEWARE") returns the existing id', async () => {
