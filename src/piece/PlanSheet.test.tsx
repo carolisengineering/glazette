@@ -1,15 +1,14 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { db } from '../db/db'
-import { createPiece, ensureDefaults } from '../db/ops'
+import { createPiece } from '../db/ops'
 import type { Piece } from '../db/types'
 import { setSinkForTests } from '../telemetry/telemetry'
+import { resetAppDb } from '../test/appDb'
 import { PlanSheet } from './PlanSheet'
 
 beforeEach(async () => {
-  await db.delete()
-  await db.open()
-  await ensureDefaults()
+  await resetAppDb()
 })
 
 afterEach(() => setSinkForTests(undefined))
