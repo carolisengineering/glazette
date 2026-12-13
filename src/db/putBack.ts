@@ -88,7 +88,7 @@ export function putBackPiece(
  * the piece it was on, or on a new piece when that piece is gone. A deleted
  * piece comes back too. When its old step now shows another photo, it goes
  * back on that step anyway and the other photo goes to Recently Deleted
- * (unless another live step still shows it). Returns the piece the photo is
+ * (unless a live step, glaze or combo still shows it). Returns the piece the photo is
  * now on, or undefined (changing nothing) when the photo is missing, live or
  * purged.
  */

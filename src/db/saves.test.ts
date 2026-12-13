@@ -156,6 +156,7 @@ test('saveStepEdit saves the note and date, swaps the photo, and replaces the la
   expect(live).toEqual([tenmoku?.id])
   expect(result.glazesChanged).toBe(true)
   expect(result.swap).toBeDefined()
+  expect((await db.photos.get(oldPhotoId as string))?.deletedAt).toBeTruthy()
 })
 
 test('saveStepEdit stores the given date', async () => {

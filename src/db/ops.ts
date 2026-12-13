@@ -399,8 +399,8 @@ export async function softDelete(
 }
 
 /**
- * Removes the photo from one entry. The Photo row is soft-deleted only when no
- * other live entry still shows it, because identical photos share one row.
+ * Removes the photo from one entry. The Photo row is soft-deleted unless a live
+ * step, glaze or combo still shows it, because identical photos share one row.
  */
 export async function removePhoto(entryId: string): Promise<void> {
   await db.transaction(
