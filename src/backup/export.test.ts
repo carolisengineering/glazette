@@ -5,6 +5,16 @@ import { comboId } from '../db/combos'
 import { db } from '../db/db'
 import { lenientBytes } from '../test/bytes'
 import {
+  clayRow,
+  comboRow,
+  entryRow,
+  glazeRow,
+  layerRow,
+  photoRow,
+  pieceRow,
+  settingsRow,
+} from '../test/rows'
+import {
   backupFileName,
   exportZip as exportStrict,
   readBlobBytes,
@@ -302,4 +312,44 @@ test('a backup holds combos and their swatch photos', async () => {
     }),
   ])
   expect(Object.keys(files)).toContain('photos/h1.jpg')
+})
+
+test('the backup file keeps its keys and their order', async () => {
+  await db.pieces.add(pieceRow('p1'))
+  await db.entries.add(entryRow('e1', 'p1', 'thrown'))
+  await db.glazeApps.add(layerRow('a1', 'e1', 'p1', 'g1'))
+  await db.glazes.add(glazeRow('g1', 'Celadon'))
+  await db.combos.add(comboRow(['g1', 'g2'], 'ph1'))
+  await db.clays.add(clayRow('c1', 'Buff'))
+  await db.settings.add(settingsRow())
+  await db.photos.add({
+    ...photoRow('ph1', 'h1'),
+    blob: new Blob(['full'], { type: 'image/jpeg' }),
+    thumb: new Blob(['thumb'], { type: 'image/jpeg' }),
+    dirty: 1,
+  })
+
+  const { json } = await unpack(await exportZip())
+
+  expect(Object.keys(json)).toEqual([
+    'version',
+    'dbVersion',
+    'exportedAt',
+    'pieces',
+    'entries',
+    'glazeApps',
+    'glazes',
+    'combos',
+    'clays',
+    'settings',
+    'photos',
+  ])
+  expect(Array.isArray(json.settings)).toBe(false) // one row, not a list
+  expect(json.settings?.id).toBe('app')
+  expect(json.photos[0]).not.toHaveProperty('dirty') // no device-only fields
+})
+
+test('an empty database exports settings as null', async () => {
+  const { json } = await unpack(await exportZip())
+  expect(json.settings).toBeNull()
 })

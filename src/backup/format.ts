@@ -1,3 +1,4 @@
+import type { BackupKey } from '../db/kinds'
 import type {
   Clay,
   Combo,
@@ -31,6 +32,22 @@ export interface BackupJson {
   settings: Settings | null
   photos: PhotoMeta[]
 }
+
+// Compile-time tie to the kind table: each kind's backupKey is a key of
+// BackupJson, and every row-list key of BackupJson belongs to a kind. If
+// either side drifts, BackupKeysMatch becomes `never` and stops compiling.
+type RowListKey = Exclude<
+  keyof BackupJson,
+  'version' | 'dbVersion' | 'exportedAt'
+>
+type Tied<T extends true> = T
+export type BackupKeysMatch = Tied<
+  [BackupKey] extends [keyof BackupJson]
+    ? [RowListKey] extends [BackupKey]
+      ? true
+      : false
+    : false
+>
 
 export const photoPath = (hash: string) => `photos/${hash}.jpg`
 export const thumbPath = (hash: string) => `thumbs/${hash}.jpg`

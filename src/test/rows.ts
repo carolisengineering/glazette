@@ -7,6 +7,7 @@ import type {
   GlazeApplication,
   Photo,
   Piece,
+  Settings,
   Stage,
   StageEntry,
 } from '../db/types'
@@ -69,5 +70,14 @@ export const photoRow = (
   width: 1,
   height: 1,
   takenAt: T1,
+  ...extra,
+})
+
+export const settingsRow = (extra?: Partial<Settings>): Settings => ({
+  id: 'app',
+  defaultCone: '6',
+  bisqueNote: '',
+  firedNote: '',
+  updatedAt: T1,
   ...extra,
 })

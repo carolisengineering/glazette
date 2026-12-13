@@ -6,6 +6,7 @@ import {
   isLayerRow,
   isPhotoRow,
   isPieceRow,
+  isSettingsRow,
 } from '../db/rowChecks'
 import { DEFAULT_GLAZE_COLOR } from '../db/seed'
 import {
@@ -16,6 +17,7 @@ import {
   layerRow,
   photoRow,
   pieceRow,
+  settingsRow,
   T1,
   T2,
 } from './rows'
@@ -54,6 +56,17 @@ test('each builder returns exactly its required fields', () => {
   })
 })
 
+test('the settings builder returns the app row with its defaults', () => {
+  expect(settingsRow()).toEqual({
+    id: 'app',
+    defaultCone: '6',
+    bisqueNote: '',
+    firedNote: '',
+    updatedAt: T1,
+  })
+  expect(settingsRow({ defaultCone: '10' }).defaultCone).toBe('10')
+})
+
 test('extra overrides a default and adds fields', () => {
   expect(pieceRow('p', { updatedAt: T2, name: 'Mug' })).toEqual({
     id: 'p',
@@ -71,4 +84,5 @@ test('every row passes the row check sync applies', () => {
   expect(isGlazeRow(glazeRow('g', 'Celadon'))).toBe(true)
   expect(isClayRow(clayRow('c', 'Porcelain'))).toBe(true)
   expect(isPhotoRow(photoRow('ph', 'a'.repeat(64)))).toBe(true)
+  expect(isSettingsRow(settingsRow())).toBe(true)
 })
