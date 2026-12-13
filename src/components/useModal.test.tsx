@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useRef } from 'react'
 import { onTestFinished } from 'vitest'
@@ -320,16 +320,24 @@ test('Shift+Tab that drops focus on the page body comes back to the last control
   await waitFor(() => expect(button('three')).toHaveFocus())
 })
 
-test('a pop-up closed before the deferred check runs does not take focus', async () => {
+test('a pop-up closed before the deferred check runs leaves no check behind', () => {
+  vi.useFakeTimers()
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
   const { rerender } = renderDropping()
   button('two').focus()
-  await userEvent.tab()
+  const before = vi.getTimerCount()
+  // fireEvent returns at once, so the hook's timer is still pending here.
+  fireEvent.keyDown(button('two'), { key: 'Tab' })
+  expect(vi.getTimerCount()).toBe(before + 1)
   rerender(
     <>
       <button type="button">behind</button>
       <button type="button">after</button>
     </>,
   )
-  await new Promise((r) => setTimeout(r, 20))
+  expect(vi.getTimerCount()).toBe(before)
+  vi.runAllTimers()
   expect(document.body).toHaveFocus()
 })
