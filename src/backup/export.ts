@@ -9,7 +9,6 @@ import {
   BACKUP_JSON_PATH,
   BACKUP_VERSION,
   type BackupJson,
-  type PhotoMeta,
   photoPath,
   thumbPath,
 } from './format'
@@ -68,9 +67,6 @@ export async function exportZip(
     },
   )
 
-  rows.photo = (rows.photo as Photo[]).map(withoutDeviceFields) as PhotoMeta[]
-  rows.settings = rows.settings ?? null
-
   const files: Zippable = {}
   for (const [hash, { blob, thumb }] of images) {
     // JPEGs are already compressed, so store them.
@@ -79,12 +75,19 @@ export async function exportZip(
   }
 
   // The rows go in after the three header fields, in RECORD_KINDS order.
+  // Photos lose their device-only fields; no settings is null.
+  const inBackup = (kind: RecordKind) =>
+    kind === 'photo'
+      ? (rows.photo as Photo[]).map(withoutDeviceFields)
+      : kind === 'settings'
+        ? (rows.settings ?? null)
+        : rows[kind]
   const json = {
     version: BACKUP_VERSION,
     dbVersion: db.verno,
     exportedAt: now.toISOString(),
     ...Object.fromEntries(
-      RECORD_KINDS.map((kind) => [KIND_SPECS[kind].backupKey, rows[kind]]),
+      RECORD_KINDS.map((kind) => [KIND_SPECS[kind].backupKey, inBackup(kind)]),
     ),
   } as BackupJson
   files[BACKUP_JSON_PATH] = new TextEncoder().encode(JSON.stringify(json))

@@ -35,7 +35,7 @@ export interface BackupJson {
 
 // Compile-time tie to the kind table: each kind's backupKey is a key of
 // BackupJson, and every row-list key of BackupJson belongs to a kind. If
-// either side drifts, BackupKeysMatch becomes `never` and stops compiling.
+// either side drifts, BackupKeysMatch becomes `false`, which fails its `true` constraint.
 type RowListKey = Exclude<
   keyof BackupJson,
   'version' | 'dbVersion' | 'exportedAt'
