@@ -359,7 +359,7 @@ test('Tab with focus on the page body is left to the browser', () => {
   expect(document.body).toHaveFocus()
 })
 
-test('Ctrl, Alt and Meta with Tab are not treated as Tab', () => {
+test('Ctrl and Meta with Tab are not treated as Tab', () => {
   renderWithPage(
     <Popup>
       <button type="button">one</button>
@@ -367,10 +367,112 @@ test('Ctrl, Alt and Meta with Tab are not treated as Tab', () => {
     </Popup>,
   )
   button('two').focus()
-  for (const mod of ['ctrlKey', 'altKey', 'metaKey']) {
+  for (const mod of ['ctrlKey', 'metaKey']) {
     expect(fireEvent.keyDown(button('two'), { key: 'Tab', [mod]: true })).toBe(
       true,
     )
   }
   expect(button('two')).toHaveFocus()
+})
+
+test('Alt+Tab wraps like Tab, Shift+Alt+Tab like Shift+Tab (Safari reaches buttons with Option)', () => {
+  renderWithPage(
+    <Popup>
+      <button type="button">one</button>
+      <button type="button">two</button>
+    </Popup>,
+  )
+  button('two').focus()
+  expect(fireEvent.keyDown(button('two'), { key: 'Tab', altKey: true })).toBe(
+    false,
+  )
+  expect(button('one')).toHaveFocus()
+  expect(
+    fireEvent.keyDown(button('one'), {
+      key: 'Tab',
+      altKey: true,
+      shiftKey: true,
+    }),
+  ).toBe(false)
+  expect(button('two')).toHaveFocus()
+})
+
+// Stands in for a browser that, on a Tab the hook leaves alone, moves focus to
+// the "behind" button outside the pop-up.
+function renderEscaping() {
+  renderWithPage(
+    <Popup>
+      <button type="button">one</button>
+      <button type="button">two</button>
+      <button type="button">three</button>
+    </Popup>,
+  )
+  const stray = (e: KeyboardEvent) => {
+    if (e.key !== 'Tab') return
+    e.preventDefault()
+    button('behind').focus()
+  }
+  document.addEventListener('keydown', stray)
+  onTestFinished(() => document.removeEventListener('keydown', stray))
+}
+
+test('focus that a backward Tab sends outside comes back to the last control', () => {
+  renderEscaping()
+  button('two').focus()
+  fireEvent.keyDown(button('two'), { key: 'Tab', shiftKey: true })
+  expect(button('three')).toHaveFocus()
+})
+
+test('focus that a forward Tab sends outside comes back to the first control', () => {
+  renderEscaping()
+  button('two').focus()
+  fireEvent.keyDown(button('two'), { key: 'Tab' })
+  expect(button('one')).toHaveFocus()
+})
+
+test('a focusable non-control in the middle is left to the browser', async () => {
+  renderWithPage(
+    <Popup>
+      <button type="button">one</button>
+      <button type="button">two</button>
+      <div tabIndex={-1} data-testid="middle" />
+      <button type="button">three</button>
+      <button type="button">four</button>
+    </Popup>,
+  )
+  const middle = screen.getByTestId('middle')
+  middle.focus()
+  expect(fireEvent.keyDown(middle, { key: 'Tab' })).toBe(true)
+  expect(fireEvent.keyDown(middle, { key: 'Tab', shiftKey: true })).toBe(true)
+  await userEvent.tab()
+  expect(button('three')).toHaveFocus()
+})
+
+test('Shift+Tab from a focusable wrapper around the controls goes to the last control', async () => {
+  renderWithPage(
+    <Popup>
+      <div tabIndex={-1} data-testid="wrapper">
+        <button type="button">one</button>
+        <button type="button">two</button>
+      </div>
+    </Popup>,
+  )
+  const wrapper = screen.getByTestId('wrapper')
+  wrapper.focus()
+  expect(fireEvent.keyDown(wrapper, { key: 'Tab' })).toBe(true)
+  await userEvent.tab({ shift: true })
+  expect(button('two')).toHaveFocus()
+})
+
+test('Tab from a focusable non-control after the last control goes to the first', async () => {
+  renderWithPage(
+    <Popup>
+      <button type="button">one</button>
+      <button type="button">two</button>
+      <div tabIndex={-1} data-testid="tail" />
+    </Popup>,
+  )
+  screen.getByTestId('tail').focus()
+  await userEvent.tab()
+  expect(button('one')).toHaveFocus()
 })
