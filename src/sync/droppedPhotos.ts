@@ -1,6 +1,6 @@
+import { changeTime } from '../db/changeTime'
 import { type GlazetteDB, NO_SWATCH_PLACE } from '../db/db'
 import type { Photo, Stage } from '../db/types'
-import { changeTime } from './records'
 
 /**
  * A photo that one copy of a record showed and the copy sync kept doesn't, and

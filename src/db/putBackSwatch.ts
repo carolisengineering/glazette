@@ -1,4 +1,4 @@
-import { changeTime } from '../sync/records'
+import { changeTime } from './changeTime'
 import { db as appDb, type GlazetteDB } from './db'
 import { bringBack } from './putBack'
 import { isHexColor } from './rowChecks'

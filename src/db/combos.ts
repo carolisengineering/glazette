@@ -1,6 +1,6 @@
 import { storePhoto } from '../photos/store'
 import type { SwatchImage } from '../photos/swatchImage'
-import { changeTime } from '../sync/records'
+import { changeTime } from './changeTime'
 import { db } from './db'
 import { releaseSwatch } from './swatch'
 

@@ -1,17 +1,13 @@
 import type { EntityTable, IDType } from 'dexie'
 import { strFromU8, type Unzipped, unzipSync } from 'fflate'
 import { PHOTO_HASH } from '../../shared/photoProtocol'
-import { EPOCH } from '../../shared/syncProtocol'
+import { EPOCH, RECORD_KINDS, type RecordKind } from '../../shared/syncProtocol'
+import { changedAt, changeTime } from '../db/changeTime'
 import { comboId } from '../db/combos'
 import { db, NO_SWATCH_PLACE, newId, UNDELETE_PHOTO } from '../db/db'
+import { KIND_SPECS, KIND_TABLES } from '../db/kinds'
 import {
-  isClayRow,
-  isComboRow,
-  isEntryRow,
-  isGlazeRow,
-  isLayerRow,
   isObject,
-  isPieceRow,
   isRow,
   isSettingsRow,
   nameKey,
@@ -20,7 +16,6 @@ import {
 import { liveSwatchIds } from '../db/swatch'
 import type { Glaze, Photo, PhotoBytes, Settings } from '../db/types'
 import { hashesHeld } from '../photos/bytes'
-import { changedAt, changeTime } from '../sync/records'
 import { withoutDeviceFields } from '../sync/track'
 import type { ReadBytes } from './export'
 import {
@@ -72,17 +67,7 @@ export async function importZip(
   const { json, files } = unpack(await readBytes(file))
   return db.transaction(
     'rw',
-    [
-      db.pieces,
-      db.entries,
-      db.glazeApps,
-      db.glazes,
-      db.combos,
-      db.clays,
-      db.settings,
-      db.photos,
-      db.photoBytes,
-    ],
+    [...KIND_TABLES.map((table) => db.table(table)), db.photoBytes],
     // Must be an async function: Dexie keeps the transaction across native
     // awaits only when the scope function itself is async.
     async () => await merge(json, files),
@@ -117,21 +102,30 @@ function unpack(bytes: Uint8Array): { json: BackupJson; files: Unzipped } {
 const areRows = (v: unknown, check: (row: unknown) => boolean) =>
   Array.isArray(v) && v.every(check)
 
+// Three kinds are checked differently here than in sync.
+const BACKUP_RULES: Partial<Record<RecordKind, (value: unknown) => boolean>> = {
+  // Backups made before combos existed lack the key.
+  combo: (v) => v === undefined || areRows(v, KIND_SPECS.combo.check),
+  // A photo's other fields are never trusted; only its hash must be valid.
+  photo: (v) =>
+    areRows(v, (row) =>
+      isRow(row, ['hash'], (r) => PHOTO_HASH.test(r.hash as string)),
+    ),
+  // One row or null, and not required to be the app row: the merge makes it so.
+  settings: (v) => v == null || isSettingsRow(v),
+}
+
 function isBackup(json: unknown): json is BackupJson {
   return (
     isObject(json) &&
     json.version === BACKUP_VERSION &&
     (json.dbVersion === undefined || typeof json.dbVersion === 'number') &&
-    areRows(json.pieces, isPieceRow) &&
-    areRows(json.entries, isEntryRow) &&
-    areRows(json.glazeApps, isLayerRow) &&
-    areRows(json.glazes, isGlazeRow) &&
-    (json.combos === undefined || areRows(json.combos, isComboRow)) &&
-    areRows(json.clays, isClayRow) &&
-    areRows(json.photos, (row) =>
-      isRow(row, ['hash'], (r) => PHOTO_HASH.test(r.hash as string)),
-    ) &&
-    (json.settings == null || isSettingsRow(json.settings))
+    // By default a kind's list must be present and hold only its rows. A kind
+    // added later must also be optional here, since older backups lack it.
+    RECORD_KINDS.every((kind) => {
+      const { backupKey, check } = KIND_SPECS[kind]
+      return (BACKUP_RULES[kind] ?? ((v) => areRows(v, check)))(json[backupKey])
+    })
   )
 }
 

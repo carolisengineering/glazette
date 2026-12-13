@@ -1,9 +1,10 @@
 import 'fake-indexeddb/auto'
 import { strToU8, zipSync } from 'fflate'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { EPOCH } from '../../shared/syncProtocol'
+import { EPOCH, RECORD_KINDS, type RecordKind } from '../../shared/syncProtocol'
 import { comboId } from '../db/combos'
 import { db } from '../db/db'
+import { type BackupKey, KIND_SPECS } from '../db/kinds'
 import { createPiece, ensureDefaults, softDelete } from '../db/ops'
 import { DEFAULT_GLAZE_COLOR } from '../db/seed'
 import type { Glaze, Photo, Piece, Settings, StageEntry } from '../db/types'
@@ -13,7 +14,15 @@ import { onLocalChange, quietly } from '../sync/track'
 import { transferPhotos } from '../sync/transfer'
 import { lenientBytes } from '../test/bytes'
 import { realBlobs } from '../test/realBlobs'
-import { photoRow } from '../test/rows'
+import {
+  clayRow,
+  entryRow,
+  glazeRow,
+  layerRow,
+  photoRow,
+  pieceRow,
+  settingsRow,
+} from '../test/rows'
 import { exportZip as exportStrict } from './export'
 import type { BackupJson, PhotoMeta } from './format'
 import {
@@ -104,15 +113,18 @@ function unmarked<T extends { dirty?: 1; updatedAt?: string }>(row: T) {
 }
 
 async function snapshot() {
-  return {
-    pieces: await db.pieces.toArray(),
-    entries: (await db.entries.toArray()).map(unmarked),
-    glazeApps: (await db.glazeApps.toArray()).map(unmarked),
-    glazes: (await db.glazes.toArray()).map(unmarked),
-    clays: (await db.clays.toArray()).map(unmarked),
-    settings: (await db.settings.toArray()).map(unmarked),
-    photos: withoutBytes(await db.photos.toArray()),
+  const out = {} as Record<BackupKey, Record<string, unknown>[]>
+  for (const kind of RECORD_KINDS) {
+    const { table, backupKey } = KIND_SPECS[kind]
+    const rows = await db.table(table).toArray()
+    out[backupKey] =
+      table === 'pieces'
+        ? rows
+        : table === 'photos'
+          ? withoutBytes(rows)
+          : rows.map(unmarked)
   }
+  return out
 }
 
 async function clearAll() {
@@ -1923,4 +1935,81 @@ test('a backup delete still applies to an undated row here', async () => {
   await importZip(zip)
 
   expect((await db.entries.get('e1'))?.deletedAt).toBe(T1)
+})
+
+test.each(['pieces', 'entries', 'glazeApps', 'glazes', 'combos', 'clays'])(
+  'a backup whose %s holds something that is not a row is refused',
+  async (key) => {
+    await expect(
+      importZip(zipOf({ ...backup(), [key]: [42] })),
+    ).rejects.toBeInstanceOf(NotABackupError)
+  },
+)
+
+test.each(['pieces', 'entries', 'glazeApps', 'glazes', 'clays', 'photos'])(
+  'a backup without %s is refused',
+  async (key) => {
+    const json: Record<string, unknown> = { ...backup() }
+    delete json[key]
+    await expect(importZip(zipOf(json))).rejects.toBeInstanceOf(NotABackupError)
+  },
+)
+
+test('a photo in a backup needs only a valid hash', async () => {
+  await importZip(zipOf(backup({ photos: [{ id: 'p', hash: H1 } as never] })))
+  expect(await db.photos.get('p')).toBeDefined()
+  await expect(
+    importZip(zipOf(backup({ photos: [{ id: 'q', hash: 'nope' } as never] }))),
+  ).rejects.toBeInstanceOf(NotABackupError)
+})
+
+test('settings in a backup may be null or absent, and need not be the app row', async () => {
+  await expect(
+    importZip(zipOf(backup({ settings: null }))),
+  ).resolves.toBeDefined()
+  expect(await db.settings.count()).toBe(0)
+  const other = { ...SETTINGS, id: 'other' } as unknown as Settings
+  await expect(
+    importZip(zipOf(backup({ settings: other }))),
+  ).resolves.toBeDefined()
+  await db.settings.clear()
+  const absent: Record<string, unknown> = { ...backup() }
+  delete absent.settings
+  await expect(importZip(zipOf(absent))).resolves.toBeDefined()
+  expect(await db.settings.count()).toBe(0)
+  await expect(
+    importZip(zipOf({ ...backup(), settings: 42 })),
+  ).rejects.toBeInstanceOf(NotABackupError)
+  await importZip(zipOf(backup({ settings: other })))
+  // Accepted, and merged as the app row: the id is replaced.
+  expect(await db.settings.toArray()).toMatchObject([
+    { id: 'app', studioName: 'Penguin Foot' },
+  ])
+})
+
+// One builder per kind. Typed by kind, so a new kind without a builder fails the type check.
+const ONE_OF_EACH: Record<RecordKind, () => { id: string }> = {
+  piece: () => pieceRow('p1'),
+  entry: () => entryRow('e1', 'p1', 'glazed'),
+  glazeApp: () => layerRow('a1', 'e1', 'p1', 'g1'),
+  glaze: () => glazeRow('g1', 'Celadon'),
+  combo: () => comboRow(['g1', 'g2'], 'ph1'),
+  clay: () => clayRow('c1', 'Buff'),
+  photo: () => ({ ...photoWithBytes('ph1', H1), swatch: 1 as const }),
+  settings: () => settingsRow(),
+}
+
+test('one row of every kind survives export and import into an empty database', async () => {
+  for (const kind of RECORD_KINDS) {
+    await db.table(KIND_SPECS[kind].table).put(ONE_OF_EACH[kind]())
+  }
+  const zip = await exportZip()
+  await clearAll()
+  await importZip(zip)
+  for (const kind of RECORD_KINDS) {
+    expect(
+      await db.table(KIND_SPECS[kind].table).get(ONE_OF_EACH[kind]().id),
+      kind,
+    ).toBeDefined()
+  }
 })
