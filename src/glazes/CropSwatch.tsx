@@ -51,9 +51,14 @@ export function CropSwatch({
   )
   const [busy, setBusy] = useState(false)
   // Escape does nothing while the swatch is being made, like the Cancel button.
-  useModal(cancelRef, () => {
-    if (!busy) onCancel()
-  })
+  const containerRef = useRef<HTMLDivElement>(null)
+  useModal(
+    cancelRef,
+    () => {
+      if (!busy) onCancel()
+    },
+    containerRef,
+  )
 
   const areaRef = useRef<HTMLDivElement>(null)
   const [area, setArea] = useState({ w: 0, h: 0 })
@@ -140,6 +145,7 @@ export function CropSwatch({
 
   return (
     <div
+      ref={containerRef}
       role="dialog"
       aria-modal="true"
       aria-label="Crop swatch"

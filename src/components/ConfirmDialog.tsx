@@ -22,9 +22,13 @@ export function ConfirmDialog({
 }: Props) {
   const titleId = useId()
   const cancelRef = useRef<HTMLButtonElement>(null)
-  useModal(cancelRef, onCancel)
+  const containerRef = useRef<HTMLDivElement>(null)
+  useModal(cancelRef, onCancel, containerRef)
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-5 sm:items-center">
+    <div
+      ref={containerRef}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-5 sm:items-center"
+    >
       <div
         role="dialog"
         aria-modal="true"

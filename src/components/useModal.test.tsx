@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useRef } from 'react'
 import { useModal } from './useModal'
@@ -11,9 +11,10 @@ function Modal({
   children?: React.ReactNode
 }) {
   const ref = useRef<HTMLButtonElement>(null)
-  useModal(ref, onClose)
+  const container = useRef<HTMLDivElement>(null)
+  useModal(ref, onClose, container)
   return (
-    <div>
+    <div ref={container}>
       <button type="button" ref={ref}>
         x
       </button>
@@ -38,4 +39,159 @@ test('Escape closes only the topmost modal, then the one below', async () => {
   await userEvent.keyboard('{Escape}')
   expect(outer).toHaveBeenCalledTimes(1)
   expect(inner).toHaveBeenCalledTimes(1)
+})
+
+function Popup({
+  onClose = () => {},
+  children,
+}: {
+  onClose?: () => void
+  children?: React.ReactNode
+}) {
+  const container = useRef<HTMLDivElement>(null)
+  const title = useRef<HTMLHeadingElement>(null)
+  useModal(title, onClose, container)
+  return (
+    <div ref={container}>
+      <h2 ref={title} tabIndex={-1}>
+        Title
+      </h2>
+      {children}
+    </div>
+  )
+}
+
+const button = (name: string) => screen.getByRole('button', { name })
+
+function renderWithPage(popup: React.ReactNode) {
+  return render(
+    <>
+      <button type="button">behind</button>
+      {popup}
+      <button type="button">after</button>
+    </>,
+  )
+}
+
+test('Tab from the last control goes to the first', async () => {
+  renderWithPage(
+    <Popup>
+      <button type="button">one</button>
+      <button type="button">two</button>
+    </Popup>,
+  )
+  button('two').focus()
+  await userEvent.tab()
+  expect(button('one')).toHaveFocus()
+})
+
+test('Shift+Tab from the first control goes to the last', async () => {
+  renderWithPage(
+    <Popup>
+      <button type="button">one</button>
+      <button type="button">two</button>
+    </Popup>,
+  )
+  button('one').focus()
+  await userEvent.tab({ shift: true })
+  expect(button('two')).toHaveFocus()
+})
+
+test('from the title, Tab goes to the first control and Shift+Tab to the last', async () => {
+  renderWithPage(
+    <Popup>
+      <button type="button">one</button>
+      <button type="button">two</button>
+    </Popup>,
+  )
+  expect(screen.getByRole('heading')).toHaveFocus()
+  await userEvent.tab()
+  expect(button('one')).toHaveFocus()
+  screen.getByRole('heading').focus()
+  await userEvent.tab({ shift: true })
+  expect(button('two')).toHaveFocus()
+})
+
+test('Tab between controls in the middle is left to the browser', async () => {
+  renderWithPage(
+    <Popup>
+      <button type="button">one</button>
+      <button type="button">two</button>
+      <button type="button">three</button>
+    </Popup>,
+  )
+  button('one').focus()
+  await userEvent.tab()
+  expect(button('two')).toHaveFocus()
+})
+
+test('disabled and hidden controls are skipped', async () => {
+  renderWithPage(
+    <Popup>
+      <button type="button">one</button>
+      <button type="button">two</button>
+      <button type="button" disabled>
+        off
+      </button>
+      <input type="file" hidden aria-label="file" />
+      <div hidden>
+        <button type="button">inside hidden</button>
+      </div>
+      <button type="button" tabIndex={-1}>
+        not in tab order
+      </button>
+    </Popup>,
+  )
+  button('two').focus()
+  await userEvent.tab()
+  expect(button('one')).toHaveFocus()
+})
+
+test('Tab does nothing when no control can take it', async () => {
+  renderWithPage(
+    <Popup>
+      <button type="button" disabled>
+        off
+      </button>
+    </Popup>,
+  )
+  await userEvent.tab()
+  expect(screen.getByRole('heading')).toHaveFocus()
+})
+
+test('with two pop-ups open Tab stays in the top one, then in the one below', async () => {
+  const { rerender } = renderWithPage(
+    <Popup>
+      <button type="button">lower</button>
+    </Popup>,
+  )
+  const both = (
+    <>
+      <button type="button">behind</button>
+      <Popup>
+        <button type="button">lower</button>
+      </Popup>
+      <Popup>
+        <button type="button">upper one</button>
+        <button type="button">upper two</button>
+      </Popup>
+      <button type="button">after</button>
+    </>
+  )
+  rerender(both)
+  button('upper two').focus()
+  await userEvent.tab()
+  expect(button('upper one')).toHaveFocus()
+  rerender(
+    <>
+      <button type="button">behind</button>
+      <Popup>
+        <button type="button">lower</button>
+      </Popup>
+      <button type="button">after</button>
+    </>,
+  )
+  button('lower').focus()
+  await userEvent.tab()
+  expect(button('lower')).toHaveFocus()
 })

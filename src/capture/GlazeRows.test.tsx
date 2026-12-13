@@ -241,7 +241,7 @@ describe('GlazeRows combos', () => {
 
 function ModalHost({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
-  useModal(ref, onClose)
+  useModal(ref, onClose, ref)
   return (
     <div ref={ref} tabIndex={-1}>
       <GlazeRows value={rows('')} onChange={() => {}} />

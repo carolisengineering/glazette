@@ -80,9 +80,14 @@ export function Sheet({
   const titleId = useId()
   const titleRef = useRef<HTMLHeadingElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
   const focusTitle = initialFocus === undefined
   const focusPanel = initialFocus === 'panel'
-  useModal(focusPanel ? panelRef : (initialFocus ?? titleRef), onClose)
+  useModal(
+    focusPanel ? panelRef : (initialFocus ?? titleRef),
+    onClose,
+    containerRef,
+  )
 
   const titleProps: SheetTitleProps = {
     id: titleId,
@@ -92,6 +97,7 @@ export function Sheet({
 
   return (
     <div
+      ref={containerRef}
       className={`fixed inset-0 flex items-end justify-center bg-ink/40 ${LEVEL[level]}`}
     >
       {dismissOnBackdrop && (

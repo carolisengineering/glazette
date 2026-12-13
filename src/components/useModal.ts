@@ -3,13 +3,30 @@ import { type RefObject, useEffect, useRef } from 'react'
 /** Open modals, oldest first. Only the last one answers Escape. */
 const openModals: symbol[] = []
 
+const CONTROLS = 'a[href], button, input, select, textarea, [tabindex]'
+
+/** Controls inside `container` that Tab can reach, in document order. */
+function tabbable(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(CONTROLS)).filter(
+    (el) =>
+      !(el as HTMLButtonElement).disabled &&
+      el.tabIndex >= 0 &&
+      !el.matches('input[type="hidden"]') &&
+      !el.closest('[hidden]') &&
+      !(typeof el.checkVisibility === 'function' && !el.checkVisibility()),
+  )
+}
+
 /**
  * Modal behavior: focus moves to `initialFocus` on open, Escape calls `onClose`,
- * and focus returns to whatever had it before when the modal unmounts.
+ * and focus returns to whatever had it before when the modal unmounts. While it
+ * is the topmost modal, Tab and Shift+Tab wrap at the ends of `container` (the
+ * modal's outermost element) instead of leaving it.
  */
 export function useModal(
   initialFocus: RefObject<HTMLElement | null>,
   onClose: () => void,
+  container: RefObject<HTMLElement | null>,
 ) {
   const close = useRef(onClose)
   close.current = onClose
@@ -22,8 +39,22 @@ export function useModal(
     const opener = document.activeElement
     initialFocus.current?.focus()
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && openModals[openModals.length - 1] === id)
-        close.current()
+      if (openModals[openModals.length - 1] !== id) return
+      if (e.key === 'Escape') close.current()
+      if (e.key !== 'Tab' || !container.current) return
+      const controls = tabbable(container.current)
+      const first = controls[0]
+      const last = controls[controls.length - 1]
+      if (!first || !last) {
+        e.preventDefault()
+        return
+      }
+      const here = document.activeElement
+      const outside = !controls.includes(here as HTMLElement)
+      if (e.shiftKey ? here === first || outside : here === last || outside) {
+        e.preventDefault()
+        ;(e.shiftKey ? last : first).focus()
+      }
     }
     document.addEventListener('keydown', onKey)
     return () => {
@@ -31,5 +62,5 @@ export function useModal(
       openModals.splice(openModals.indexOf(id), 1)
       if (opener instanceof HTMLElement) opener.focus()
     }
-  }, [initialFocus])
+  }, [initialFocus, container])
 }
