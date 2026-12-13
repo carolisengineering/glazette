@@ -388,9 +388,9 @@ export async function markLost(id: string, lost: boolean): Promise<void> {
 
 /**
  * Photos are shared between entries (hash dedupe), so a deleted step's photo
- * is not deleted here: the next sync settles it (`settlePhotos` sends a photo
- * no live step, glaze or combo shows to Recently Deleted). A glaze is deleted
- * with `deleteGlaze`, which also releases its swatch.
+ * is not deleted here: the next sync settles it (in `settlePhotos`, a live
+ * photo that only deleted steps show goes to Recently Deleted). A glaze is
+ * deleted with `deleteGlaze`, which also releases its swatch.
  */
 export async function softDelete(
   table: 'pieces' | 'entries' | 'clays',
