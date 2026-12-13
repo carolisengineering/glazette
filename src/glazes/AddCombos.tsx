@@ -1,6 +1,6 @@
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { useModal } from '../components/useModal'
+import { Sheet, SheetTitle } from '../components/Sheet'
 import { SAVE_ERROR, useToast } from '../components/useToast'
 import { comboId, saveCombo } from '../db/combos'
 import { db } from '../db/db'
@@ -276,61 +276,50 @@ function ChooseSheet({
   processing: boolean
   onCancel: () => void
 }) {
-  const titleId = useId()
-  const titleRef = useRef<HTMLHeadingElement>(null)
-  useModal(titleRef, onCancel)
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/40">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="flex max-h-dvh w-full max-w-[430px] flex-col gap-3 overflow-y-auto rounded-t-[28px] bg-background px-5 pt-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] text-ink"
+    <Sheet
+      title="Add combos"
+      onClose={onCancel}
+      gap={3}
+      header={(t) => (
+        <SheetTitle {...t} className="pb-1 text-[24px] leading-tight" />
+      )}
+    >
+      <button
+        type="button"
+        onClick={onTestTiles}
+        disabled={processing}
+        className={choice}
       >
-        <h2
-          id={titleId}
-          ref={titleRef}
-          tabIndex={-1}
-          className="pb-1 font-serif text-[24px] leading-tight outline-none"
-        >
-          Add combos
-        </h2>
+        <span className="flex flex-col gap-0.5">
+          <span className="text-[16px] font-semibold">Test tile photo</span>
+          <span className="text-[14px] text-muted">
+            One bucket's tiles. Crop as many combos as you like.
+          </span>
+        </span>
+      </button>
+      {onPiece ? (
         <button
           type="button"
-          onClick={onTestTiles}
+          onClick={onPiece}
           disabled={processing}
           className={choice}
         >
           <span className="flex flex-col gap-0.5">
-            <span className="text-[16px] font-semibold">Test tile photo</span>
+            <span className="text-[16px] font-semibold">From a piece</span>
             <span className="text-[14px] text-muted">
-              One bucket's tiles. Crop as many combos as you like.
+              A fired piece with 2 or 3 glazes. One combo.
             </span>
           </span>
         </button>
-        {onPiece ? (
-          <button
-            type="button"
-            onClick={onPiece}
-            disabled={processing}
-            className={choice}
-          >
-            <span className="flex flex-col gap-0.5">
-              <span className="text-[16px] font-semibold">From a piece</span>
-              <span className="text-[14px] text-muted">
-                A fired piece with 2 or 3 glazes. One combo.
-              </span>
-            </span>
-          </button>
-        ) : null}
-        <button
-          type="button"
-          onClick={onCancel}
-          className="mt-2 h-14 rounded-[28px] border border-border bg-surface text-[16px] font-semibold"
-        >
-          Cancel
-        </button>
-      </div>
-    </div>
+      ) : null}
+      <button
+        type="button"
+        onClick={onCancel}
+        className="mt-2 h-14 rounded-[28px] border border-border bg-surface text-[16px] font-semibold"
+      >
+        Cancel
+      </button>
+    </Sheet>
   )
 }
