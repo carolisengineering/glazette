@@ -5,6 +5,7 @@ import { PHOTO_HOLDERS } from '../../shared/serverFields'
 import type { BackupJson } from '../backup/format'
 import { importZip } from '../backup/import'
 import { db } from '../db/db'
+import { KIND_SPECS } from '../db/kinds'
 import { releasePhoto } from '../db/photoLinks'
 import { repointPhotos, withPhotoHolders } from '../db/photoRefs'
 import { releaseSwatch } from '../db/swatch'
@@ -34,18 +35,18 @@ const HOLDER_ROWS: Record<
   (photoId: string) => { table: string; row: object }
 > = {
   entry: (photoId) => ({
-    table: 'entries',
+    table: KIND_SPECS.entry.table,
     row: entryRow('holder', 'pc1', 'bisqued', { photoId, updatedAt: T1 }),
   }),
   glaze: (photoId) => ({
-    table: 'glazes',
+    table: KIND_SPECS.glaze.table,
     row: glazeRow('holder', 'Celadon', {
       swatchPhotoId: photoId,
       updatedAt: T1,
     }),
   }),
   combo: (photoId) => ({
-    table: 'combos',
+    table: KIND_SPECS.combo.table,
     row: comboRow(['g1', 'g2'], photoId, { updatedAt: T1 }),
   }),
 }

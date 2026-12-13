@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { quietly } from '../sync/track'
 import { resetAppDb } from '../test/appDb'
 import { comboRow, entryRow, glazeRow, pieceRow, T1 } from '../test/rows'
 import { justAfter } from './changeTime'
@@ -74,11 +75,44 @@ test('a step on a deleted piece still counts', async () => {
   expect(await isPhotoShown(db, 'p1')).toBe(true)
 })
 
-test('isPhotoShown is true for each live holder on its own', async () => {
-  await liveRows()
+test.each([
+  [
+    'step',
+    async () => {
+      await db.pieces.add(pieceRow('pc'))
+      await db.entries.add(entryRow('e1', 'pc', 'bisqued', { photoId: 'p1' }))
+    },
+  ],
+  [
+    'glaze',
+    async () => {
+      await db.glazes.add(glazeRow('g1', 'Blue', { swatchPhotoId: 'p1' }))
+    },
+  ],
+  [
+    'combo',
+    async () => {
+      await db.combos.add(comboRow(['g1', 'g2'], 'p1'))
+    },
+  ],
+])('isPhotoShown is true for a live %s on its own', async (_name, seed) => {
+  await seed()
+  expect(await isPhotoShown(db, 'p1')).toBe(true)
+})
+
+test('a photo linked by a deleted row and a live row is shown', async () => {
+  await db.pieces.add(pieceRow('pc'))
+  await db.entries.add(
+    entryRow('e1', 'pc', 'bisqued', { photoId: 'p1', deletedAt: T1 }),
+  )
+  await db.entries.add(entryRow('e2', 'pc', 'bisqued', { photoId: 'p1' }))
+  await db.glazes.add(
+    glazeRow('g1', 'Blue', { swatchPhotoId: 'p2', deletedAt: T1 }),
+  )
+  await db.combos.add(comboRow(['g1', 'g2'], 'p2'))
+  expect(await shownPhotoIds(db)).toEqual(new Set(['p1', 'p2']))
   expect(await isPhotoShown(db, 'p1')).toBe(true)
   expect(await isPhotoShown(db, 'p2')).toBe(true)
-  expect(await isPhotoShown(db, 'p3')).toBe(true)
 })
 
 test('isPhotoShown is false when only deleted rows link the photo or nothing does', async () => {
@@ -183,6 +217,24 @@ test('repointPhotos leaves a row that links another photo untouched', async () =
   expect(same?.dirty).toBeUndefined()
 })
 
+test('repointPhotos does not write a glaze or combo that links another photo', async () => {
+  await quietly(db, async () => {
+    await db.glazes.add(
+      glazeRow('g1', 'Blue', { swatchPhotoId: 'z', updatedAt: T1 }),
+    )
+    await db.combos.add(comboRow(['g1', 'g2'], 'z', { updatedAt: T1 }))
+  })
+  await repoint([['a', 'b']])
+  const glaze = await db.glazes.get('g1')
+  const [combo] = await db.combos.toArray()
+  expect(glaze?.swatchPhotoId).toBe('z')
+  expect(glaze?.updatedAt).toBe(T1)
+  expect(glaze?.dirty).toBeUndefined()
+  expect(combo.swatchPhotoId).toBe('z')
+  expect(combo.updatedAt).toBe(T1)
+  expect(combo.dirty).toBeUndefined()
+})
+
 test('repointPhotos with an empty map changes nothing', async () => {
   await db.pieces.add(pieceRow('pc'))
   await db.entries.add(
@@ -248,11 +300,11 @@ describe('undeleted', () => {
     expect((undeleted(gone(FUTURE), T2).updatedAt ?? '') > FUTURE).toBe(true)
   })
 
-  test('undeletePhoto writes the changes and the extra ones', async () => {
-    await db.photos.add(gone(T1))
-    await undeletePhoto(db, gone(T1), T2, { needsDownload: 1 })
+  test('undeletePhoto brings the photo back dated past its delete', async () => {
+    await db.photos.add(gone(FUTURE))
+    await undeletePhoto(db, gone(FUTURE), T2)
     const row = await db.photos.get('p1')
     expect(row?.deletedAt).toBeUndefined()
-    expect(row?.needsDownload).toBe(1)
+    expect((row?.updatedAt ?? '') > FUTURE).toBe(true)
   })
 })
