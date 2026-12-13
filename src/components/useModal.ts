@@ -21,7 +21,8 @@ function tabbable(container: HTMLElement): HTMLElement[] {
  * Modal behavior: focus moves to `initialFocus` on open, Escape calls `onClose`,
  * and focus returns to whatever had it before when the modal unmounts. While it
  * is the topmost modal, Tab and Shift+Tab wrap at the ends of `container` (the
- * modal's outermost element) instead of leaving it.
+ * modal's outermost element) instead of leaving it, and focus that lands outside
+ * it comes back in.
  */
 export function useModal(
   initialFocus: RefObject<HTMLElement | null>,
@@ -57,8 +58,17 @@ export function useModal(
       }
     }
     document.addEventListener('keydown', onKey)
+    // Focus that lands outside the topmost modal (not by Tab) is pulled back in.
+    const onFocusIn = (e: FocusEvent) => {
+      const box = container.current
+      if (openModals[openModals.length - 1] !== id || !box) return
+      if (e.target instanceof Node && box.contains(e.target)) return
+      ;(tabbable(box)[0] ?? initialFocus.current)?.focus()
+    }
+    document.addEventListener('focusin', onFocusIn)
     return () => {
       document.removeEventListener('keydown', onKey)
+      document.removeEventListener('focusin', onFocusIn)
       openModals.splice(openModals.indexOf(id), 1)
       if (opener instanceof HTMLElement) opener.focus()
     }

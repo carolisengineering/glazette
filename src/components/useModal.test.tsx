@@ -195,3 +195,50 @@ test('with two pop-ups open Tab stays in the top one, then in the one below', as
   await userEvent.tab()
   expect(button('lower')).toHaveFocus()
 })
+
+test('focus that lands outside the pop-up comes back to its first control', () => {
+  renderWithPage(
+    <Popup>
+      <button type="button">one</button>
+      <button type="button">two</button>
+    </Popup>,
+  )
+  button('behind').focus()
+  expect(button('one')).toHaveFocus()
+})
+
+test('focus that lands outside comes back to where the pop-up started when it has no control', () => {
+  renderWithPage(<Popup />)
+  button('behind').focus()
+  expect(screen.getByRole('heading')).toHaveFocus()
+})
+
+test('only the top pop-up pulls focus back', () => {
+  renderWithPage(
+    <>
+      <Popup>
+        <button type="button">lower</button>
+      </Popup>
+      <Popup>
+        <button type="button">upper</button>
+      </Popup>
+    </>,
+  )
+  button('lower').focus()
+  expect(button('upper')).toHaveFocus()
+})
+
+test('closing a pop-up puts focus back on what opened it', () => {
+  const { rerender } = render(<button type="button">opener</button>)
+  button('opener').focus()
+  rerender(
+    <>
+      <button type="button">opener</button>
+      <Popup>
+        <button type="button">one</button>
+      </Popup>
+    </>,
+  )
+  rerender(<button type="button">opener</button>)
+  expect(button('opener')).toHaveFocus()
+})
