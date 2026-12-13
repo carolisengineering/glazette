@@ -57,11 +57,11 @@ beforeEach(async () => {
   await resetAppDb({ defaults: false })
 })
 
-/** Live photo p1, the piece, and (unless told not to) a live holder row. */
-async function seed(kind: Kind, withHolder = true) {
+/** Live photo p1, the piece, and (given a kind) a live holder row of it. */
+async function seed(kind?: Kind) {
   await db.pieces.add(pieceRow('pc1'))
   await db.photos.add(photoRow('p1', HASH, { updatedAt: T1 }))
-  if (withHolder) {
+  if (kind) {
     const { table, row } = HOLDER_ROWS[kind]('p1')
     await db.table(table).add(row)
   }
@@ -71,6 +71,69 @@ const deletedAt = async (id: string) => (await db.photos.get(id))?.deletedAt
 
 const OTHER_STEP = entryRow('other', 'pc1', 'thrown')
 
+const DELETED = '2026-11-04T09:00:00.000Z'
+
+/** A backup that deletes the only other step showing p1. */
+const runBackup = async (kind?: Kind) => {
+  await seed(kind)
+  await db.entries.add(
+    entryRow('other', 'pc1', 'thrown', { photoId: 'p1', updatedAt: T1 }),
+  )
+  const json: BackupJson = {
+    version: 1,
+    exportedAt: '2026-11-05T12:00:00.000Z',
+    pieces: [],
+    entries: [{ ...OTHER_STEP, photoId: 'p1', deletedAt: DELETED }],
+    glazeApps: [],
+    glazes: [],
+    clays: [],
+    settings: null,
+    photos: [photoRow('p1', HASH, { width: 10, height: 20 })],
+  }
+  const zip = zipSync({
+    'glazette.json': strToU8(JSON.stringify(json)),
+    [`photos/${HASH}.jpg`]: strToU8('full'),
+    [`thumbs/${HASH}.jpg`]: strToU8('thumb'),
+  })
+  await importZip(
+    new Blob([zip as BlobPart], { type: 'application/zip' }),
+    lenientBytes,
+  )
+}
+
+describe('without a holder row', () => {
+  test('releasePhoto releases the photo', async () => {
+    await seed()
+    await db.transaction('rw', withPhotoHolders(db, [db.photos]), () =>
+      releasePhoto(db, OTHER_STEP, 'p1', NOW),
+    )
+    expect(await deletedAt('p1')).toBe(NOW)
+  })
+
+  test('releaseSwatch releases the photo', async () => {
+    await seed()
+    const released = await db.transaction(
+      'rw',
+      withPhotoHolders(db, [db.photos]),
+      () => releaseSwatch(db, 'p1', NOW),
+    )
+    expect(released).toBe(true)
+    expect(await deletedAt('p1')).toBe(NOW)
+  })
+
+  test('releaseDropped releases the photo', async () => {
+    await seed()
+    const drop = { photoId: 'p1', pieceId: 'pc1', entryId: 'other' }
+    expect(await releaseDropped(db, [drop])).toBe(1)
+    expect(await deletedAt('p1')).toBeDefined()
+  })
+
+  test('a backup that deletes the only other step showing the photo releases it', async () => {
+    await runBackup()
+    expect(await deletedAt('p1')).toBe(DELETED)
+  })
+})
+
 describe.each(PHOTO_HOLDERS)('holder $kind', ({ kind, field }) => {
   test('releasePhoto leaves the photo live', async () => {
     await seed(kind)
@@ -78,14 +141,6 @@ describe.each(PHOTO_HOLDERS)('holder $kind', ({ kind, field }) => {
       releasePhoto(db, OTHER_STEP, 'p1', NOW),
     )
     expect(await deletedAt('p1')).toBeUndefined()
-  })
-
-  test('releasePhoto releases it without the holder row', async () => {
-    await seed(kind, false)
-    await db.transaction('rw', withPhotoHolders(db, [db.photos]), () =>
-      releasePhoto(db, OTHER_STEP, 'p1', NOW),
-    )
-    expect(await deletedAt('p1')).toBe(NOW)
   })
 
   test('releaseSwatch returns false and leaves the photo live', async () => {
@@ -99,17 +154,6 @@ describe.each(PHOTO_HOLDERS)('holder $kind', ({ kind, field }) => {
     expect(await deletedAt('p1')).toBeUndefined()
   })
 
-  test('releaseSwatch releases it without the holder row', async () => {
-    await seed(kind, false)
-    const released = await db.transaction(
-      'rw',
-      withPhotoHolders(db, [db.photos]),
-      () => releaseSwatch(db, 'p1', NOW),
-    )
-    expect(released).toBe(true)
-    expect(await deletedAt('p1')).toBe(NOW)
-  })
-
   test('releaseDropped releases nothing and leaves the photo live', async () => {
     await seed(kind)
     const drop = { photoId: 'p1', pieceId: 'pc1', entryId: 'other' }
@@ -117,52 +161,10 @@ describe.each(PHOTO_HOLDERS)('holder $kind', ({ kind, field }) => {
     expect(await deletedAt('p1')).toBeUndefined()
   })
 
-  test('releaseDropped releases it without the holder row', async () => {
-    await seed(kind, false)
-    const drop = { photoId: 'p1', pieceId: 'pc1', entryId: 'other' }
-    expect(await releaseDropped(db, [drop])).toBe(1)
-    expect(await deletedAt('p1')).toBeDefined()
-  })
-
-  describe('a backup that deletes the only other step showing the photo', () => {
-    const DELETED = '2026-11-04T09:00:00.000Z'
-    const run = async (withHolder: boolean) => {
-      await seed(kind, withHolder)
-      await db.entries.add(
-        entryRow('other', 'pc1', 'thrown', { photoId: 'p1', updatedAt: T1 }),
-      )
-      const json: BackupJson = {
-        version: 1,
-        exportedAt: '2026-11-05T12:00:00.000Z',
-        pieces: [],
-        entries: [{ ...OTHER_STEP, photoId: 'p1', deletedAt: DELETED }],
-        glazeApps: [],
-        glazes: [],
-        clays: [],
-        settings: null,
-        photos: [photoRow('p1', HASH, { width: 10, height: 20 })],
-      }
-      const zip = zipSync({
-        'glazette.json': strToU8(JSON.stringify(json)),
-        [`photos/${HASH}.jpg`]: strToU8('full'),
-        [`thumbs/${HASH}.jpg`]: strToU8('thumb'),
-      })
-      await importZip(
-        new Blob([zip as BlobPart], { type: 'application/zip' }),
-        lenientBytes,
-      )
-    }
-
-    test('leaves the photo live', async () => {
-      await run(true)
-      expect((await db.entries.get('other'))?.deletedAt).toBe(DELETED)
-      expect(await deletedAt('p1')).toBeUndefined()
-    })
-
-    test('releases it without the holder row', async () => {
-      await run(false)
-      expect(await deletedAt('p1')).toBe(DELETED)
-    })
+  test('a backup that deletes the only other step showing the photo leaves it live', async () => {
+    await runBackup(kind)
+    expect((await db.entries.get('other'))?.deletedAt).toBe(DELETED)
+    expect(await deletedAt('p1')).toBeUndefined()
   })
 
   test('settlePhotos brings back a deleted photo the holder shows', async () => {
@@ -179,7 +181,8 @@ describe.each(PHOTO_HOLDERS)('holder $kind', ({ kind, field }) => {
       repointPhotos(db, new Map([['p1', 'p2']])),
     )
     const { table } = HOLDER_ROWS[kind]('p1')
-    const [row] = (await db.table(table).toArray()) as Record<string, unknown>[]
-    expect(row[field]).toBe('p2')
+    const rows = (await db.table(table).toArray()) as Record<string, unknown>[]
+    expect(rows).toHaveLength(1)
+    expect(rows[0][field]).toBe('p2')
   })
 })

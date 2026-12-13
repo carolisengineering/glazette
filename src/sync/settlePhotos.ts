@@ -45,7 +45,9 @@ function addTo<T>(map: Map<string, T[]>, key: string, item: T): void {
  * is left alone: only an actual delete deletes a photo. Merged duplicates are
  * left alone. A live glaze's or combo's swatch counts as shown, like a live
  * step's photo, but a deleted glaze's or combo's doesn't delete it or give it
- * a place.
+ * a place. This reading of a step on a purged piece differs on purpose from
+ * the still-shown rule in photoRefs, where such a step still shows. Do not
+ * make them match.
  *
  * A purged photo (a stub) stays as it is. But if a live step, glaze or combo
  * still shows it, as after restoring a backup from before the purge, and this

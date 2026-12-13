@@ -138,7 +138,7 @@ export async function holdDropped(
 export function releaseHeld(db: GlazetteDB): Promise<number> {
   return db.transaction(
     'rw',
-    [db.syncState, db.photos, db.entries, db.glazes, db.combos],
+    withPhotoHolders(db, [db.syncState, db.photos]),
     async () => {
       const held = await heldTable(db).get(HELD)
       if (!held) return 0

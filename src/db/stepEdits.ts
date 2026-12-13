@@ -69,7 +69,8 @@ export async function setStepGlazes(
 export interface StepDetails {
   entryId: string
   note: string // trimmed; '' removes the note
-  date: string | undefined // any parseable date, stored as full ISO; undefined clears
+  // Any parseable date, stored as full ISO; undefined clears.
+  date: string | undefined
   photo?: ProcessedImage // a photo to put on the step
 }
 
@@ -82,9 +83,10 @@ export interface PhotoSwap {
 
 /**
  * Saves a step's note, date and photo in one transaction. Glazes are saved
- * separately with `setStepGlazes`, on the piece's glaze step. Replacing an existing photo with a different image returns the
- * swap so it can be undone; the old photo goes to Recently Deleted unless
- * a live step, glaze or combo still shows it.
+ * separately with `setStepGlazes`, on the piece's glaze step. Replacing an
+ * existing photo with a different image returns the swap so it can be undone;
+ * the old photo goes to Recently Deleted unless a live step, glaze or combo
+ * still shows it.
  */
 export async function saveStepDetails(
   input: StepDetails,
@@ -130,9 +132,9 @@ export async function saveStepDetails(
 
 /**
  * Reverses a photo swap: puts the old photo and date back on the step and sends
- * the new photo to Recently Deleted (unless a live step, glaze or combo still shows it). Acts
- * only while the step is live and still shows the new photo, and the old photo
- * exists and isn't purged. Returns whether it acted.
+ * the new photo to Recently Deleted (unless a live step, glaze or combo still
+ * shows it). Acts only while the step is live and still shows the new photo,
+ * and the old photo exists and isn't purged. Returns whether it acted.
  */
 export async function undoPhotoSwap(swap: PhotoSwap): Promise<boolean> {
   return db.transaction(

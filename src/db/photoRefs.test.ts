@@ -131,14 +131,21 @@ test('repointPhotos follows a chain to its end', async () => {
   expect((await db.entries.get('e1'))?.photoId).toBe('c')
 })
 
-test('repointPhotos returns on a loop and lands on one of its photos', async () => {
+test('repointPhotos returns on a loop and lands where the walk first repeats', async () => {
   await db.pieces.add(pieceRow('pc'))
-  await db.entries.add(entryRow('e1', 'pc', 'bisqued', { photoId: 'a' }))
+  await db.entries.bulkAdd([
+    entryRow('e1', 'pc', 'bisqued', { photoId: 'x' }),
+    entryRow('e2', 'pc', 'bisqued', { photoId: 'a' }),
+    entryRow('e3', 'pc', 'bisqued', { photoId: 'b' }),
+  ])
   await repoint([
+    ['x', 'a'],
     ['a', 'b'],
     ['b', 'a'],
   ])
-  expect(['a', 'b']).toContain((await db.entries.get('e1'))?.photoId)
+  expect((await db.entries.get('e1'))?.photoId).toBe('a')
+  expect((await db.entries.get('e2'))?.photoId).toBe('a')
+  expect((await db.entries.get('e3'))?.photoId).toBe('b')
 })
 
 test('repointPhotos dates each moved row just after its earlier change', async () => {
@@ -196,8 +203,7 @@ test('photoRefs.ts has no runtime import of the database, sync, backup or photos
   const sources = [
     ...src.matchAll(/^import\s+(?!type\b)[^'"]*['"]([^'"]+)['"]/gm),
   ].map((m) => m[1])
-  const all = [...src.matchAll(/(?:from|import)\s+['"]([^'"]+)['"]/g)]
-  expect(all.length).toBeGreaterThan(0)
+  expect(sources.length).toBeGreaterThan(0)
   for (const s of sources) {
     expect(s, s).not.toMatch(/^\.\/db$|^\.\.\/(sync|backup|photos)(\/|$)/)
   }

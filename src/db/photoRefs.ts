@@ -13,7 +13,9 @@ const holderTable = (
 ): Table<HolderRow> => db.table(KIND_SPECS[holder.kind].table)
 
 // A holder row shows a photo when it is live (its own deletedAt is unset) and
-// the field holds an id. Nothing else counts: a step on a deleted piece still shows.
+// the field holds an id. Nothing else counts: a step on a deleted piece still
+// shows. settlePhotos reads this differently on purpose: there, a step on a
+// purged piece counts as deleted; here it still shows. Do not make them match.
 const links = (row: HolderRow, field: string): boolean =>
   !row.deletedAt && typeof row[field] === 'string'
 
@@ -42,7 +44,10 @@ export async function shownPhotoIds(db: GlazetteDB): Promise<Set<string>> {
   return ids
 }
 
-/** Whether a live holder row links the photo. Stops at the first holder that does. */
+/**
+ * Whether a live holder row links the photo. Stops at the first holder that
+ * does.
+ */
 export async function isPhotoShown(
   db: GlazetteDB,
   photoId: string,
