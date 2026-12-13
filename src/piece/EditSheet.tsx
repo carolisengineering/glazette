@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { GlazeRows } from '../capture/GlazeRows'
 import {
   ClayChips,
@@ -9,7 +9,8 @@ import {
   useClayPick,
   useOrderedClays,
 } from '../components/PieceFields'
-import { useModal } from '../components/useModal'
+import { Sheet } from '../components/Sheet'
+import { SheetActions } from '../components/SheetActions'
 import { SAVE_ERROR, useToast } from '../components/useToast'
 import { db } from '../db/db'
 import type { PlanLayerView } from '../db/queries'
@@ -33,9 +34,7 @@ interface Props {
 
 /** Edit a piece's name, form, clay and (once Glazed) glazes. */
 export function EditSheet({ piece, glazedStepId, plan, onClose }: Props) {
-  const titleId = useId()
   const nameRef = useRef<HTMLInputElement>(null)
-  useModal(nameRef, onClose)
   const clays = useOrderedClays()
   const current = useLiveQuery(
     () => (piece.clayId ? db.clays.get(piece.clayId) : undefined),
@@ -74,70 +73,47 @@ export function EditSheet({ piece, glazedStepId, plan, onClose }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/40">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="flex max-h-dvh w-full max-w-[430px] flex-col gap-5 overflow-y-auto rounded-t-[28px] bg-background px-5 pt-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] text-ink"
-      >
-        <h2 id={titleId} className="font-serif text-[24px] leading-tight">
-          Edit piece
-        </h2>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="editName" className={fieldLabel}>
-            Name
-          </label>
-          <input
-            id="editName"
-            ref={nameRef}
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Name it later"
-            className="h-[52px] rounded-2xl border border-border bg-surface px-4 font-serif text-[22px] text-ink placeholder:text-[#6b7580]"
+    <Sheet
+      title="Edit piece"
+      onClose={onClose}
+      initialFocus={nameRef}
+      after={toast}
+    >
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="editName" className={fieldLabel}>
+          Name
+        </label>
+        <input
+          id="editName"
+          ref={nameRef}
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Name it later"
+          className="h-[52px] rounded-2xl border border-border bg-surface px-4 font-serif text-[22px] text-ink placeholder:text-[#6b7580]"
+        />
+      </div>
+      <FormChips form={form} onChange={setForm} />
+      <ClayChips
+        clays={clays}
+        retired={current?.deletedAt ? current : undefined}
+        pick={clay}
+      />
+      {glazedStepId && glazes.rows ? (
+        <div className="flex flex-col gap-1">
+          <StartFromPlan
+            plan={plan}
+            rows={glazes.rows}
+            setRows={glazes.setRows}
+          />
+          <GlazeRows
+            value={glazes.rows}
+            onChange={glazes.setRows}
+            pieceId={piece.id}
           />
         </div>
-        <FormChips form={form} onChange={setForm} />
-        <ClayChips
-          clays={clays}
-          retired={current?.deletedAt ? current : undefined}
-          pick={clay}
-        />
-        {glazedStepId && glazes.rows ? (
-          <div className="flex flex-col gap-1">
-            <StartFromPlan
-              plan={plan}
-              rows={glazes.rows}
-              setRows={glazes.setRows}
-            />
-            <GlazeRows
-              value={glazes.rows}
-              onChange={glazes.setRows}
-              pieceId={piece.id}
-            />
-          </div>
-        ) : null}
-        <div className="flex gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={saving}
-            className="h-14 flex-1 rounded-[28px] border border-border bg-surface text-[16px] font-semibold disabled:opacity-50"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={save}
-            disabled={saving}
-            className="h-14 flex-1 rounded-[28px] bg-accent text-[16px] font-semibold text-white disabled:opacity-50"
-          >
-            Save
-          </button>
-        </div>
-      </div>
-      {toast}
-    </div>
+      ) : null}
+      <SheetActions onCancel={onClose} onSave={save} busy={saving} />
+    </Sheet>
   )
 }
