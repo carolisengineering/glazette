@@ -6,6 +6,7 @@ import { changedAt, changeTime } from '../db/changeTime'
 import { comboId } from '../db/combos'
 import { db, NO_SWATCH_PLACE, newId, UNDELETE_PHOTO } from '../db/db'
 import { KIND_SPECS, KIND_TABLES } from '../db/kinds'
+import { shownPhotoIds } from '../db/photoRefs'
 import {
   isObject,
   isRow,
@@ -13,7 +14,6 @@ import {
   nameKey,
   withValidColor,
 } from '../db/rowChecks'
-import { liveSwatchIds } from '../db/swatch'
 import type { Glaze, Photo, PhotoBytes, Settings } from '../db/types'
 import { hashesHeld } from '../photos/bytes'
 import { withoutDeviceFields } from '../sync/track'
@@ -361,10 +361,7 @@ async function carrySwatches(
  */
 async function releaseUnusedPhotos(candidates: Map<string, string>) {
   if (candidates.size === 0) return
-  const used = await liveSwatchIds(db)
-  await db.entries
-    .filter((e) => !e.deletedAt && e.photoId !== undefined)
-    .each((e) => used.add(e.photoId as string))
+  const used = await shownPhotoIds(db)
   const ids = [...candidates.keys()]
   const photos = await db.photos.bulkGet(ids)
   const now = new Date().toISOString()

@@ -40,22 +40,6 @@ export async function releaseSwatch(
   return true
 }
 
-/** The ids of swatch photos that live glazes and combos link. */
-export async function liveSwatchIds(db: GlazetteDB): Promise<Set<string>> {
-  const ids = new Set<string>()
-  await db.glazes
-    .filter((g) => !g.deletedAt && !!g.swatchPhotoId)
-    .each((g) => {
-      ids.add(g.swatchPhotoId as string)
-    })
-  await db.combos
-    .filter((c) => !c.deletedAt)
-    .each((c) => {
-      ids.add(c.swatchPhotoId)
-    })
-  return ids
-}
-
 /**
  * Adds or updates a glaze, and its swatch as `swatch` says. A replaced or
  * removed swatch photo is released. Returns the glaze id.
