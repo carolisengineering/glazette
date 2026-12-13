@@ -15,14 +15,14 @@
   --radius-card: 22px;
 }
 
-/* Safari's built-in focus ring ignores rounded corners and draws only the
-   top and bottom edges, so every field draws its own solid outline. */
 @layer base {
   /* Keep the page from shifting sideways when a pop-up hides its scrollbar. */
   html {
     scrollbar-gutter: stable;
   }
 
+  /* Safari's built-in focus ring ignores rounded corners and draws only the
+     top and bottom edges, so every field draws its own solid outline. */
   input:focus-visible,
   textarea:focus-visible,
   select:focus-visible {
