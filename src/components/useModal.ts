@@ -24,7 +24,8 @@ function tabbable(container: HTMLElement): HTMLElement[] {
  * at the ends of `container` (the modal's outermost element) instead of leaving
  * it. Focus on <body> or on a non-control inside is left to the browser, except
  * a non-control before the first control (Shift+Tab) or after the last (Tab).
- * Focus that lands outside the container comes back in. The page behind does not scroll while any modal is open.
+ * Focus that lands outside the container comes back in. The page behind does
+ * not scroll while any modal is open.
  */
 export function useModal(
   initialFocus: RefObject<HTMLElement | null>,
