@@ -242,3 +242,44 @@ test('closing a pop-up puts focus back on what opened it', () => {
   rerender(<button type="button">opener</button>)
   expect(button('opener')).toHaveFocus()
 })
+
+const pageOverflow = () => document.documentElement.style.overflow
+
+test('the page does not scroll while a pop-up is open', () => {
+  const { rerender } = render(<Popup />)
+  expect(pageOverflow()).toBe('hidden')
+  rerender(<div />)
+  expect(pageOverflow()).toBe('')
+})
+
+test('with two pop-ups, scrolling stays off until both are gone', () => {
+  const { rerender } = render(
+    <>
+      <Popup key="a" />
+      <Popup key="b" />
+    </>,
+  )
+  rerender(<Popup key="a" />)
+  expect(pageOverflow()).toBe('hidden')
+  rerender(<div />)
+  expect(pageOverflow()).toBe('')
+})
+
+test('scrolling stays off when the lower of two pop-ups goes first', () => {
+  const { rerender } = render(
+    <>
+      <Popup key="a" />
+      <Popup key="b" />
+    </>,
+  )
+  rerender(<Popup key="b" />)
+  expect(pageOverflow()).toBe('hidden')
+  rerender(<div />)
+  expect(pageOverflow()).toBe('')
+})
+
+test('scrolling comes back when the screen holding a pop-up is removed', () => {
+  const { unmount } = render(<Popup />)
+  unmount()
+  expect(pageOverflow()).toBe('')
+})

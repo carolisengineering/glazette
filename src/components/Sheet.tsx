@@ -115,7 +115,7 @@ export function Sheet({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={focusPanel ? -1 : undefined}
-        className={`flex max-h-dvh w-full max-w-[430px] flex-col overflow-y-auto rounded-t-[28px] bg-background px-5 pt-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] text-ink ${GAP[gap]}${dismissOnBackdrop ? ' relative' : ''}`}
+        className={`flex max-h-dvh w-full max-w-[430px] flex-col overflow-y-auto overscroll-contain rounded-t-[28px] bg-background px-5 pt-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] text-ink ${GAP[gap]}${dismissOnBackdrop ? ' relative' : ''}`}
       >
         {header ? header(titleProps) : <SheetTitle {...titleProps} />}
         {children}

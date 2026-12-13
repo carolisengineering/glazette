@@ -22,7 +22,7 @@ function tabbable(container: HTMLElement): HTMLElement[] {
  * and focus returns to whatever had it before when the modal unmounts. While it
  * is the topmost modal, Tab and Shift+Tab wrap at the ends of `container` (the
  * modal's outermost element) instead of leaving it, and focus that lands outside
- * it comes back in.
+ * it comes back in. The page behind does not scroll while any modal is open.
  */
 export function useModal(
   initialFocus: RefObject<HTMLElement | null>,
@@ -37,6 +37,7 @@ export function useModal(
     // A child modal mounted in the same commit as its parent lands below it
     // here, since React runs child effects first.
     openModals.push(id)
+    document.documentElement.style.overflow = 'hidden'
     const opener = document.activeElement
     initialFocus.current?.focus()
     const onKey = (e: KeyboardEvent) => {
@@ -70,6 +71,7 @@ export function useModal(
       document.removeEventListener('keydown', onKey)
       document.removeEventListener('focusin', onFocusIn)
       openModals.splice(openModals.indexOf(id), 1)
+      if (openModals.length === 0) document.documentElement.style.overflow = ''
       if (opener instanceof HTMLElement) opener.focus()
     }
   }, [initialFocus, container])

@@ -181,3 +181,12 @@ test('after renders outside the dialog', () => {
   expect(screen.getByText('toast')).toBeInTheDocument()
   expect(within(screen.getByRole('dialog')).queryByText('toast')).toBeNull()
 })
+
+test('the panel keeps scrolling inside itself', () => {
+  render(
+    <Sheet title="Test sheet" onClose={() => {}}>
+      body
+    </Sheet>,
+  )
+  expect(screen.getByRole('dialog')).toHaveClass('overscroll-contain')
+})
