@@ -1,6 +1,7 @@
 import {
   EPOCH,
   MAX_DATA_CHARS,
+  RECORD_KINDS,
   type SyncRecord,
 } from '../../shared/syncProtocol'
 import { changedAt } from '../db/changeTime'
@@ -8,7 +9,18 @@ import { comboId } from '../db/combos'
 import { GlazetteDB } from '../db/db'
 import { DEFAULT_GLAZE_COLOR } from '../db/seed'
 import type { Glaze, Photo, StageEntry } from '../db/types'
-import { glazeRow, pieceRow, T1, T2, T3 } from '../test/rows'
+import {
+  clayRow,
+  comboRow,
+  entryRow,
+  glazeRow,
+  layerRow,
+  pieceRow,
+  photoRow as sharedPhotoRow,
+  T1,
+  T2,
+  T3,
+} from '../test/rows'
 import {
   applyRecords,
   clearDirty,
@@ -107,6 +119,24 @@ test('readDirty returns only dirty rows, from every synced table', async () => {
     'clay:c1',
     'piece:p1',
   ])
+})
+
+test('readDirty returns the kinds in push order, photos last', async () => {
+  await db.photos.add(sharedPhotoRow('ph1', 'h1'))
+  await db.settings.add({
+    id: 'app',
+    defaultCone: '6',
+    bisqueNote: '',
+    firedNote: '',
+  })
+  await db.clays.add(clayRow('c1', 'White'))
+  await db.combos.add(comboRow(['g1', 'g2'], 'ph1'))
+  await db.glazes.add(glazeRow('g1', 'Celadon'))
+  await db.glazeApps.add(layerRow('l1', 'e1', 'p1', 'g1'))
+  await db.entries.add(entryRow('e1', 'p1', 'thrown'))
+  await db.pieces.add(pieceRow('p1'))
+  const records = await readDirty(db)
+  expect(records.map((r) => r.kind)).toEqual([...RECORD_KINDS])
 })
 
 test('markAllDirty marks every row without changing its time', async () => {

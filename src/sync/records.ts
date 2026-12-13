@@ -3,64 +3,21 @@ import {
   EXPIRING_KINDS,
   isStubData,
   isSyncRecord,
+  RECORD_KINDS,
   type RecordKind,
   type SyncRecord,
 } from '../../shared/syncProtocol'
 import { changedAt, changeTime, justAfter } from '../db/changeTime'
 import { comboId } from '../db/combos'
 import type { GlazetteDB } from '../db/db'
-import {
-  isClayRow,
-  isComboRow,
-  isEntryRow,
-  isGlazeRow,
-  isLayerRow,
-  isPhotoRow,
-  isPieceRow,
-  isSettingsRow,
-  nameKey,
-  withValidColor,
-} from '../db/rowChecks'
+import { KIND_SPECS } from '../db/kinds'
+import { nameKey, withValidColor } from '../db/rowChecks'
 import { DEFAULT_GLAZE_COLOR } from '../db/seed'
 import { releaseSwatch } from '../db/swatch'
 import type { Piece } from '../db/types'
 import { hashesHeld } from '../photos/bytes'
 import type { DroppedPhoto } from './droppedPhotos'
-import {
-  DEVICE_ONLY_FIELDS,
-  quietly,
-  type SYNCED_TABLES,
-  withoutDeviceFields,
-} from './track'
-
-type TableName = (typeof SYNCED_TABLES)[number]
-
-const TABLE_OF: Record<RecordKind, TableName> = {
-  piece: 'pieces',
-  entry: 'entries',
-  glazeApp: 'glazeApps',
-  glaze: 'glazes',
-  combo: 'combos',
-  clay: 'clays',
-  settings: 'settings',
-  // Last, so a push sends a step's, glaze's or combo's change before the
-  // photo's it links.
-  photo: 'photos',
-}
-
-const KINDS = Object.keys(TABLE_OF) as RecordKind[]
-
-const ROW_CHECK: Record<RecordKind, (row: unknown) => boolean> = {
-  piece: isPieceRow,
-  entry: isEntryRow,
-  glazeApp: isLayerRow,
-  glaze: isGlazeRow,
-  combo: isComboRow,
-  clay: isClayRow,
-  photo: isPhotoRow,
-  settings: (row) =>
-    isSettingsRow(row) && (row as { id: unknown }).id === 'app',
-}
+import { DEVICE_ONLY_FIELDS, quietly, withoutDeviceFields } from './track'
 
 type Row = Record<string, unknown> & {
   id: string
@@ -80,9 +37,9 @@ export function toRecord(kind: RecordKind, row: Row): SyncRecord {
  */
 export async function readDirty(db: GlazetteDB): Promise<SyncRecord[]> {
   const records: SyncRecord[] = []
-  for (const kind of KINDS) {
+  for (const kind of RECORD_KINDS) {
     const rows = (await db
-      .table(TABLE_OF[kind])
+      .table(KIND_SPECS[kind].table)
       .where('dirty')
       .equals(1)
       .toArray()) as Row[]
@@ -103,9 +60,9 @@ export async function readDirty(db: GlazetteDB): Promise<SyncRecord[]> {
 export function markAllDirty(db: GlazetteDB): Promise<void> {
   return quietly(db, async () => {
     const held = new Set(await db.photoBytes.toCollection().primaryKeys())
-    for (const kind of KINDS) {
+    for (const kind of RECORD_KINDS) {
       await db
-        .table(TABLE_OF[kind])
+        .table(KIND_SPECS[kind].table)
         .filter((row: Row) => !row.purgedAt)
         .modify(
           kind === 'photo'
@@ -139,7 +96,7 @@ async function rowsById(
   records: SyncRecord[],
 ): Promise<Map<string, Row | undefined>> {
   const ids = [...new Set(records.map((r) => r.id))]
-  const rows = (await db.table(TABLE_OF[kind]).bulkGet(ids)) as (
+  const rows = (await db.table(KIND_SPECS[kind].table).bulkGet(ids)) as (
     | Row
     | undefined
   )[]
@@ -164,7 +121,7 @@ export function clearDirty(
       }
       if (clean.size === 0) continue
       await db
-        .table(TABLE_OF[kind])
+        .table(KIND_SPECS[kind].table)
         .bulkUpdate(
           [...clean].map((key) => ({ key, changes: { dirty: undefined } })),
         )
@@ -262,7 +219,7 @@ export function applyRecords(
     for (const record of records) {
       if (
         isSyncRecord(record) &&
-        (isStub(record) || ROW_CHECK[record.kind](record.data))
+        (isStub(record) || KIND_SPECS[record.kind].check(record.data))
       ) {
         usable.push(record)
       } else {
@@ -349,7 +306,7 @@ export function applyRecords(
         result.applied++
       }
       if (writes.size > 0) {
-        await db.table(TABLE_OF[kind]).bulkPut([...writes.values()])
+        await db.table(KIND_SPECS[kind].table).bulkPut([...writes.values()])
       }
     }
     return result

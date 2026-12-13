@@ -1,20 +1,12 @@
 import Dexie, { type Transaction } from 'dexie'
 import type { GlazetteDB } from '../db/db'
+import { KIND_TABLES } from '../db/kinds'
 
 /**
  * The tables whose rows travel between devices. A photo's row travels, but
  * not its bytes.
  */
-export const SYNCED_TABLES = [
-  'pieces',
-  'entries',
-  'glazeApps',
-  'glazes',
-  'combos',
-  'clays',
-  'settings',
-  'photos',
-] as const
+export const SYNCED_TABLES = KIND_TABLES
 
 /**
  * Fields that stay on this device and never travel in a sync record: the sync
