@@ -1,10 +1,6 @@
 import { changeTime } from '../db/changeTime'
-import {
-  type GlazetteDB,
-  NO_SWATCH_PLACE,
-  newId,
-  UNDELETE_PHOTO,
-} from '../db/db'
+import { type GlazetteDB, NO_SWATCH_PLACE, newId } from '../db/db'
+import { undeleted } from '../db/photoRefs'
 import { compareEntries } from '../db/stage'
 import type { Combo, Glaze, Photo, StageEntry } from '../db/types'
 import { hashesHeld, keepBytes } from '../photos/bytes'
@@ -111,8 +107,7 @@ export function settlePhotos(db: GlazetteDB): Promise<void> {
         changes.push({
           key: photo.id,
           changes: {
-            ...UNDELETE_PHOTO,
-            updatedAt: changeTime(photo, now),
+            ...undeleted(photo, now),
             ...(hasBytes ? {} : { needsDownload: 1 as const }),
           },
         })

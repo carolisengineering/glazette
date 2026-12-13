@@ -1,9 +1,9 @@
 import { hashesHeld } from '../photos/bytes'
 import { changeTime } from './changeTime'
-import { db as appDb, type GlazetteDB, newId, UNDELETE_PHOTO } from './db'
+import { db as appDb, type GlazetteDB, newId } from './db'
 import { buildSteps } from './ops'
 import { releasePhoto } from './photoLinks'
-import { withPhotoHolders } from './photoRefs'
+import { undeleted, withPhotoHolders } from './photoRefs'
 import { currentStage, STAGES, stagesBetween } from './stage'
 import type { Photo, Piece, Stage } from './types'
 
@@ -37,8 +37,7 @@ export async function bringBack(
     photos.map((p) => ({
       key: p.id,
       changes: {
-        ...UNDELETE_PHOTO,
-        updatedAt: changeTime(p, now),
+        ...undeleted(p, now),
         ...(p.blob || held.has(p.hash) ? {} : { needsDownload: 1 as const }),
       },
     })),

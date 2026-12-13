@@ -186,3 +186,23 @@ test('reusing a deleted photo clears where it was', async () => {
   expect(row?.lastEntryId).toBeUndefined()
   expect(row?.lastStage).toBeUndefined()
 })
+
+test("storing a photo deleted ahead of this device's clock brings it back to stay", async () => {
+  const FUTURE = '2099-01-01T00:00:00.000Z'
+  await db.photos.add({
+    id: 'ph1',
+    hash: 'h1',
+    width: 1,
+    height: 1,
+    takenAt: FUTURE,
+    deletedAt: FUTURE,
+    updatedAt: FUTURE,
+  })
+
+  const id = await store(fake('h1'))
+
+  const row = await db.photos.get('ph1')
+  expect(id).toBe('ph1')
+  expect(row?.deletedAt).toBeUndefined()
+  expect((row?.updatedAt ?? '') > FUTURE).toBe(true)
+})

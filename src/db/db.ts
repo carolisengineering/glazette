@@ -88,14 +88,3 @@ export const NO_SWATCH_PLACE: Readonly<
   lastComboId: undefined,
   lastColor: undefined,
 })
-
-/** What undeleting a photo changes: it's live again and forgets where it was. */
-export const UNDELETE_PHOTO: Readonly<Partial<Photo>> = Object.freeze({
-  deletedAt: undefined,
-  lastPieceId: undefined,
-  lastEntryId: undefined,
-  lastStage: undefined,
-  lastGlazeId: undefined,
-  lastComboId: undefined,
-  lastColor: undefined,
-})

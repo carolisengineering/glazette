@@ -9,8 +9,11 @@ import {
   isPhotoShown,
   repointPhotos,
   shownPhotoIds,
+  undeleted,
+  undeletePhoto,
   withPhotoHolders,
 } from './photoRefs'
+import type { Photo } from './types'
 
 beforeEach(async () => {
   await resetAppDb({ defaults: false })
@@ -198,4 +201,52 @@ test('photoRefs.ts has no runtime import of the database, sync, backup or photos
   for (const s of sources) {
     expect(s, s).not.toMatch(/^\.\/db$|^\.\.\/(sync|backup|photos)(\/|$)/)
   }
+})
+
+describe('undeleted', () => {
+  const T2 = '2026-11-03T09:00:00.000Z'
+  const FUTURE = '2099-01-01T00:00:00.000Z'
+  const gone = (updatedAt: string): Photo => ({
+    id: 'p1',
+    hash: 'h',
+    takenAt: T1,
+    width: 1,
+    height: 1,
+    updatedAt,
+    deletedAt: T1,
+    lastPieceId: 'pc',
+    lastEntryId: 'e1',
+    lastStage: 'glazed',
+    lastGlazeId: 'g1',
+    lastComboId: 'c1',
+    lastColor: '#111111',
+  })
+
+  test('clears the delete and every remembered place, dated now', () => {
+    const changes = undeleted(gone(T1), T2)
+    for (const key of [
+      'deletedAt',
+      'lastPieceId',
+      'lastEntryId',
+      'lastStage',
+      'lastGlazeId',
+      'lastComboId',
+      'lastColor',
+    ]) {
+      expect(changes).toHaveProperty(key, undefined)
+    }
+    expect(changes.updatedAt).toBe(T2)
+  })
+
+  test('is dated past a delete that is ahead of the clock', () => {
+    expect((undeleted(gone(FUTURE), T2).updatedAt ?? '') > FUTURE).toBe(true)
+  })
+
+  test('undeletePhoto writes the changes and the extra ones', async () => {
+    await db.photos.add(gone(T1))
+    await undeletePhoto(db, gone(T1), T2, { needsDownload: 1 })
+    const row = await db.photos.get('p1')
+    expect(row?.deletedAt).toBeUndefined()
+    expect(row?.needsDownload).toBe(1)
+  })
 })

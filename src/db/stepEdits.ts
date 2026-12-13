@@ -1,10 +1,9 @@
 import type { ProcessedImage } from '../photos/process'
 import { storePhoto } from '../photos/store'
-import { changeTime } from './changeTime'
-import { db, newId, UNDELETE_PHOTO } from './db'
+import { db, newId } from './db'
 import { type GlazeInput, toIsoDate } from './ops'
 import { releasePhoto } from './photoLinks'
-import { withPhotoHolders } from './photoRefs'
+import { undeletePhoto, withPhotoHolders } from './photoRefs'
 import type { GlazeApplication, StageEntry } from './types'
 
 const nowIso = (): string => new Date().toISOString()
@@ -148,10 +147,7 @@ export async function undoPhotoSwap(swap: PhotoSwap): Promise<boolean> {
       if (!old || old.purgedAt) return false
       const now = nowIso()
       if (old.deletedAt) {
-        await db.photos.update(old.id, {
-          ...UNDELETE_PHOTO,
-          updatedAt: changeTime(old, now),
-        })
+        await undeletePhoto(db, old, now)
       }
       const patch: Partial<StageEntry> = {
         photoId: swap.oldPhotoId,

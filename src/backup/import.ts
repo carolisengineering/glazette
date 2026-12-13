@@ -4,9 +4,9 @@ import { PHOTO_HASH } from '../../shared/photoProtocol'
 import { EPOCH, RECORD_KINDS, type RecordKind } from '../../shared/syncProtocol'
 import { changedAt, changeTime } from '../db/changeTime'
 import { comboId } from '../db/combos'
-import { db, NO_SWATCH_PLACE, newId, UNDELETE_PHOTO } from '../db/db'
+import { db, NO_SWATCH_PLACE, newId } from '../db/db'
 import { KIND_SPECS, KIND_TABLES } from '../db/kinds'
-import { shownPhotoIds } from '../db/photoRefs'
+import { shownPhotoIds, undeleted } from '../db/photoRefs'
 import {
   isObject,
   isRow,
@@ -657,12 +657,11 @@ async function undeletePhotos(
     (p) => p?.deletedAt,
   )
   if (deleted.length === 0) return
+  const now = new Date().toISOString()
   await db.photos.bulkUpdate(
     deleted.map((p) => ({
       key: (p as Photo).id,
-      changes: {
-        ...UNDELETE_PHOTO,
-      },
+      changes: undeleted(p as Photo, now),
     })),
   )
   count.updated += deleted.length

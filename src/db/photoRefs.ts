@@ -1,8 +1,9 @@
 import type { Table } from 'dexie'
 import { PHOTO_HOLDERS } from '../../shared/serverFields'
-import { changedAt, justAfter } from './changeTime'
+import { changedAt, changeTime, justAfter } from './changeTime'
 import type { GlazetteDB } from './db'
 import { KIND_SPECS } from './kinds'
+import type { Photo } from './types'
 
 type HolderRow = { deletedAt?: string } & Record<string, unknown>
 
@@ -89,4 +90,34 @@ export async function repointPhotos(
         row.updatedAt = justAfter(changedAt(row))
       })
   }
+}
+
+/** What undeleting a photo clears: it's live again and forgets where it was. */
+const UNDELETE_PHOTO: Readonly<Partial<Photo>> = Object.freeze({
+  deletedAt: undefined,
+  lastPieceId: undefined,
+  lastEntryId: undefined,
+  lastStage: undefined,
+  lastGlazeId: undefined,
+  lastComboId: undefined,
+  lastColor: undefined,
+})
+
+/**
+ * The changes that bring a photo back: the delete and every remembered place
+ * cleared, dated past the photo's last change so it wins over the delete even
+ * when the clock that made the delete is ahead of ours.
+ */
+export function undeleted(photo: Photo, now: string): Partial<Photo> {
+  return { ...UNDELETE_PHOTO, updatedAt: changeTime(photo, now) }
+}
+
+/** Brings a photo back with `undeleted(photo, now)` and any `extra` changes. */
+export async function undeletePhoto(
+  db: GlazetteDB,
+  photo: Photo,
+  now: string,
+  extra: Partial<Photo> = {},
+): Promise<void> {
+  await db.photos.update(photo.id, { ...undeleted(photo, now), ...extra })
 }
