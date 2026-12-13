@@ -1,4 +1,4 @@
-import { changeTime } from '../sync/records'
+import { changeTime } from './changeTime'
 import { db } from './db'
 import { layerDetails } from './layerDetails'
 import type { GlazeApplication, PlannedLayer } from './types'

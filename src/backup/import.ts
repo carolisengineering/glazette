@@ -2,6 +2,7 @@ import type { EntityTable, IDType } from 'dexie'
 import { strFromU8, type Unzipped, unzipSync } from 'fflate'
 import { PHOTO_HASH } from '../../shared/photoProtocol'
 import { EPOCH } from '../../shared/syncProtocol'
+import { changedAt, changeTime } from '../db/changeTime'
 import { comboId } from '../db/combos'
 import { db, NO_SWATCH_PLACE, newId, UNDELETE_PHOTO } from '../db/db'
 import {
@@ -20,7 +21,6 @@ import {
 import { liveSwatchIds } from '../db/swatch'
 import type { Glaze, Photo, PhotoBytes, Settings } from '../db/types'
 import { hashesHeld } from '../photos/bytes'
-import { changedAt, changeTime } from '../sync/records'
 import { withoutDeviceFields } from '../sync/track'
 import type { ReadBytes } from './export'
 import {

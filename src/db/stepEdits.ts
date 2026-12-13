@@ -1,6 +1,6 @@
 import type { ProcessedImage } from '../photos/process'
 import { storePhoto } from '../photos/store'
-import { changeTime } from '../sync/records'
+import { changeTime } from './changeTime'
 import { db, newId, UNDELETE_PHOTO } from './db'
 import { type GlazeInput, toIsoDate } from './ops'
 import { releasePhoto } from './photoLinks'

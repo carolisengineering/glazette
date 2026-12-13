@@ -1,6 +1,6 @@
+import { changedAt, justAfter } from '../db/changeTime'
 import type { GlazetteDB } from '../db/db'
 import type { Photo } from '../db/types'
-import { changedAt, justAfter } from './records'
 
 /**
  * Photo rows that hold the same image (the same hash) under different ids,

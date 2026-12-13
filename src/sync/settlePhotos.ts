@@ -1,3 +1,4 @@
+import { changeTime } from '../db/changeTime'
 import {
   type GlazetteDB,
   NO_SWATCH_PLACE,
@@ -7,7 +8,6 @@ import {
 import { compareEntries } from '../db/stage'
 import type { Combo, Glaze, Photo, StageEntry } from '../db/types'
 import { hashesHeld, keepBytes } from '../photos/bytes'
-import { changeTime } from './records'
 
 /**
  * Where a deleted photo was: the latest of the deleted steps that show it that

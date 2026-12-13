@@ -1,5 +1,5 @@
 import { hashesHeld } from '../photos/bytes'
-import { changeTime } from '../sync/records'
+import { changeTime } from './changeTime'
 import { db as appDb, type GlazetteDB, newId, UNDELETE_PHOTO } from './db'
 import { buildSteps } from './ops'
 import { releasePhoto } from './photoLinks'

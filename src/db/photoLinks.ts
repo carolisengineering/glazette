@@ -1,4 +1,4 @@
-import { changeTime } from '../sync/records'
+import { changeTime } from './changeTime'
 import { type GlazetteDB, NO_SWATCH_PLACE } from './db'
 import type { StageEntry } from './types'
 

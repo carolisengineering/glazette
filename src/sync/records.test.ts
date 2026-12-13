@@ -3,6 +3,7 @@ import {
   MAX_DATA_CHARS,
   type SyncRecord,
 } from '../../shared/syncProtocol'
+import { changedAt } from '../db/changeTime'
 import { comboId } from '../db/combos'
 import { GlazetteDB } from '../db/db'
 import { DEFAULT_GLAZE_COLOR } from '../db/seed'
@@ -10,7 +11,6 @@ import type { Glaze, Photo, StageEntry } from '../db/types'
 import { glazeRow, pieceRow, T1, T2, T3 } from '../test/rows'
 import {
   applyRecords,
-  changedAt,
   clearDirty,
   markAllDirty,
   mergeByName,

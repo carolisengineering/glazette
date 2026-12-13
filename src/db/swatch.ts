@@ -1,6 +1,6 @@
 import { storePhoto } from '../photos/store'
 import type { SwatchImage } from '../photos/swatchImage'
-import { changeTime } from '../sync/records'
+import { changeTime } from './changeTime'
 import type { GlazetteDB } from './db'
 import { db, newId } from './db'
 import type { Glaze, Photo } from './types'
