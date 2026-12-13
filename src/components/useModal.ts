@@ -40,6 +40,7 @@ export function useModal(
     document.documentElement.style.overflow = 'hidden'
     const opener = document.activeElement
     initialFocus.current?.focus()
+    let pending: ReturnType<typeof setTimeout> | undefined
     const onKey = (e: KeyboardEvent) => {
       if (openModals[openModals.length - 1] !== id) return
       if (e.key === 'Escape') close.current()
@@ -56,7 +57,21 @@ export function useModal(
       if (e.shiftKey ? here === first || outside : here === last || outside) {
         e.preventDefault()
         ;(e.shiftKey ? last : first).focus()
+        return
       }
+      // WebKit's Tab skips buttons, so from a field before a button it can
+      // land on <body>, where no focusin fires. Check once the browser has
+      // moved focus, and pull it back in.
+      const backwards = e.shiftKey
+      clearTimeout(pending)
+      pending = setTimeout(() => {
+        const box = container.current
+        if (openModals[openModals.length - 1] !== id || !box) return
+        if (box.contains(document.activeElement)) return
+        const now = tabbable(box)
+        const target = backwards ? now[now.length - 1] : now[0]
+        ;(target ?? initialFocus.current)?.focus()
+      }, 0)
     }
     document.addEventListener('keydown', onKey)
     // Focus that lands outside the topmost modal (not by Tab) is pulled back in.
@@ -68,6 +83,7 @@ export function useModal(
     }
     document.addEventListener('focusin', onFocusIn)
     return () => {
+      clearTimeout(pending)
       document.removeEventListener('keydown', onKey)
       document.removeEventListener('focusin', onFocusIn)
       openModals.splice(openModals.indexOf(id), 1)

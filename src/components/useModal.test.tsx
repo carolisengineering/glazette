@@ -1,6 +1,7 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useRef } from 'react'
+import { onTestFinished } from 'vitest'
 import { useModal } from './useModal'
 
 function Modal({
@@ -282,4 +283,53 @@ test('scrolling comes back when the screen holding a pop-up is removed', () => {
   const { unmount } = render(<Popup />)
   unmount()
   expect(pageOverflow()).toBe('')
+})
+
+// Stands in for WebKit, which skips buttons on Tab and can leave focus on <body>.
+// It listens after the hook does, so the hook sees the press with focus still
+// on a middle control and does not handle it itself.
+function renderDropping() {
+  const result = renderWithPage(
+    <Popup>
+      <button type="button">one</button>
+      <button type="button">two</button>
+      <button type="button">three</button>
+    </Popup>,
+  )
+  const drop = (e: KeyboardEvent) => {
+    if (e.key !== 'Tab') return
+    e.preventDefault()
+    ;(document.activeElement as HTMLElement).blur()
+  }
+  document.addEventListener('keydown', drop)
+  onTestFinished(() => document.removeEventListener('keydown', drop))
+  return result
+}
+
+test('Tab that drops focus on the page body comes back to the first control', async () => {
+  renderDropping()
+  button('two').focus()
+  await userEvent.tab()
+  await waitFor(() => expect(button('one')).toHaveFocus())
+})
+
+test('Shift+Tab that drops focus on the page body comes back to the last control', async () => {
+  renderDropping()
+  button('two').focus()
+  await userEvent.tab({ shift: true })
+  await waitFor(() => expect(button('three')).toHaveFocus())
+})
+
+test('a pop-up closed before the deferred check runs does not take focus', async () => {
+  const { rerender } = renderDropping()
+  button('two').focus()
+  await userEvent.tab()
+  rerender(
+    <>
+      <button type="button">behind</button>
+      <button type="button">after</button>
+    </>,
+  )
+  await new Promise((r) => setTimeout(r, 20))
+  expect(document.body).toHaveFocus()
 })
