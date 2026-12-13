@@ -190,3 +190,24 @@ test('the panel keeps scrolling inside itself', () => {
   )
   expect(screen.getByRole('dialog')).toHaveClass('overscroll-contain')
 })
+
+test('Tab loops through the panel and what the sheet renders after it', async () => {
+  render(
+    <>
+      <button type="button">behind</button>
+      <Sheet
+        title="Test sheet"
+        onClose={() => {}}
+        after={<button type="button">Undo</button>}
+      >
+        <button type="button">first</button>
+        <button type="button">last</button>
+      </Sheet>
+    </>,
+  )
+  screen.getByRole('button', { name: 'last' }).focus()
+  await userEvent.tab()
+  expect(screen.getByRole('button', { name: 'Undo' })).toHaveFocus()
+  await userEvent.tab()
+  expect(screen.getByRole('button', { name: 'first' })).toHaveFocus()
+})

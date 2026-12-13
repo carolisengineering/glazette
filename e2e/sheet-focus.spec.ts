@@ -13,7 +13,7 @@ test('Tab and scrolling stay inside an open sheet', async ({ page }) => {
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
   const sheet = page.getByRole('dialog', { name: 'Edit piece' })
   await expect(sheet).toBeVisible()
-  expect(await pageOverflow(page)).toBe('hidden')
+  await expect.poll(() => pageOverflow(page)).toBe('hidden')
 
   for (let i = 0; i < 40; i++) {
     await page.keyboard.press('Tab')
@@ -27,5 +27,5 @@ test('Tab and scrolling stay inside an open sheet', async ({ page }) => {
 
   await page.keyboard.press('Escape')
   await expect(sheet).toBeHidden()
-  expect(await pageOverflow(page)).toBe('visible')
+  await expect.poll(() => pageOverflow(page)).toBe('visible')
 })
