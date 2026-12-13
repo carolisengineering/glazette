@@ -167,6 +167,8 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
       onClose={() => {
         if (!warning) onClose()
       }}
+      // This sheet keeps its own title ref, to refocus the title when the view
+      // switches. It goes both here and on the title below.
       initialFocus={titleRef}
       header={(title) => <SheetTitle {...title} ref={titleRef} tabIndex={-1} />}
       dismissOnBackdrop

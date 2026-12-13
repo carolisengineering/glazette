@@ -49,8 +49,6 @@ export function GlazeTilePicker({
   onPick,
   onCancel,
 }: Props) {
-  // The title takes focus (Sheet's default), so the keyboard doesn't cover
-  // the tiles on open.
   // The whole photo shows full size, so its handwriting can be read.
   const previewUrl = usePhotoUrl(
     preview?.kind === 'photo' ? preview.photo.blob : preview?.photo.thumb,
@@ -69,6 +67,8 @@ export function GlazeTilePicker({
       onClose={onCancel}
       level="over"
       gap={4}
+      // No initialFocus: the title takes focus, so the keyboard doesn't cover
+      // the tiles on open.
       header={(t) => (
         <div className="flex flex-col gap-1">
           <SheetTitle {...t} />
