@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { PhotoImg } from '../components/PhotoImg'
-import { useModal } from '../components/useModal'
+import { Sheet, SheetTitle } from '../components/Sheet'
 import { db } from '../db/db'
 import { bytesOf, hashesHeld } from '../photos/bytes'
 import { centerCropStyle } from './swatch'
@@ -57,9 +57,7 @@ export function PiecePhotoGrid({
   onPick,
   onCancel,
 }: Props) {
-  const titleId = useId()
   const cancelRef = useRef<HTMLButtonElement>(null)
-  useModal(cancelRef, onCancel)
 
   // A tap while a photo is being read is ignored.
   const reading = useRef(false)
@@ -90,64 +88,63 @@ export function PiecePhotoGrid({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="flex max-h-dvh w-full max-w-[430px] flex-col gap-4 overflow-y-auto rounded-t-[28px] bg-background px-5 pt-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] text-ink"
-      >
+    <Sheet
+      title={title}
+      onClose={onCancel}
+      level="over"
+      gap={4}
+      initialFocus={cancelRef}
+      header={(t) => (
         <div className="flex flex-col gap-1">
-          <h2 id={titleId} className="font-serif text-[24px] leading-tight">
-            {title}
-          </h2>
+          <SheetTitle {...t} />
           {sub ? <p className="text-[14px] text-muted">{sub}</p> : null}
         </div>
-        <ul className="grid grid-cols-3 gap-2">
-          {photoIds.map((id, i) => {
-            const caption = captionOf?.(id)
-            return (
-              <li key={id}>
-                <button
-                  type="button"
-                  aria-label={
-                    caption ? `Photo ${i + 1}, ${caption}` : `Photo ${i + 1}`
-                  }
-                  onClick={() => pick(id)}
-                  className="flex w-full flex-col gap-1 text-left"
-                >
-                  <span className="block aspect-square w-full overflow-hidden rounded-[14px]">
-                    <PhotoImg
-                      photoId={id}
-                      thumb
-                      className="size-full"
-                      style={centerCropStyle(1, 1)}
-                    />
+      )}
+    >
+      <ul className="grid grid-cols-3 gap-2">
+        {photoIds.map((id, i) => {
+          const caption = captionOf?.(id)
+          return (
+            <li key={id}>
+              <button
+                type="button"
+                aria-label={
+                  caption ? `Photo ${i + 1}, ${caption}` : `Photo ${i + 1}`
+                }
+                onClick={() => pick(id)}
+                className="flex w-full flex-col gap-1 text-left"
+              >
+                <span className="block aspect-square w-full overflow-hidden rounded-[14px]">
+                  <PhotoImg
+                    photoId={id}
+                    thumb
+                    className="size-full"
+                    style={centerCropStyle(1, 1)}
+                  />
+                </span>
+                {caption ? (
+                  <span className="text-[13px] leading-tight break-words text-muted">
+                    {caption}
                   </span>
-                  {caption ? (
-                    <span className="text-[13px] leading-tight break-words text-muted">
-                      {caption}
-                    </span>
-                  ) : null}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-        {problem ? (
-          <p role="alert" className="text-[14px] text-ink">
-            {problem}
-          </p>
-        ) : null}
-        <button
-          ref={cancelRef}
-          type="button"
-          onClick={onCancel}
-          className="h-14 rounded-[28px] border border-border bg-surface text-[16px] font-semibold"
-        >
-          Cancel
-        </button>
-      </div>
-    </div>
+                ) : null}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {problem ? (
+        <p role="alert" className="text-[14px] text-ink">
+          {problem}
+        </p>
+      ) : null}
+      <button
+        ref={cancelRef}
+        type="button"
+        onClick={onCancel}
+        className="h-14 rounded-[28px] border border-border bg-surface text-[16px] font-semibold"
+      >
+        Cancel
+      </button>
+    </Sheet>
   )
 }

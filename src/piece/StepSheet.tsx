@@ -1,8 +1,9 @@
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { GlazeRows } from '../capture/GlazeRows'
 import { PhotoImg } from '../components/PhotoImg'
 import { fieldLabel } from '../components/PieceFields'
-import { useModal } from '../components/useModal'
+import { Sheet } from '../components/Sheet'
+import { SheetActions } from '../components/SheetActions'
 import { usePhotoUrl } from '../components/usePhotoUrl'
 import { SAVE_ERROR, useToast } from '../components/useToast'
 import { fromDateInput, toDateInput } from '../db/dates'
@@ -46,9 +47,7 @@ export function StepSheet({
   onClose,
   onSaved,
 }: Props) {
-  const titleId = useId()
   const photoRef = useRef<HTMLButtonElement>(null)
-  useModal(photoRef, onClose)
   const glazesOn =
     entry.stage === 'glazed' ? (glazeStepId ?? entry.id) : undefined
   const [photo, setPhoto] = useState<ProcessedImage>()
@@ -106,142 +105,124 @@ export function StepSheet({
   const hasPhoto = photo !== undefined || entry.photoId !== undefined
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/40">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="flex max-h-dvh w-full max-w-[430px] flex-col gap-5 overflow-y-auto rounded-t-[28px] bg-background px-5 pt-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] text-ink"
-      >
-        <h2 id={titleId} className="font-serif text-[24px] leading-tight">
-          {STAGE_LABEL[entry.stage]} step
-        </h2>
-        <div className="flex flex-col gap-2">
-          <button
-            ref={photoRef}
-            type="button"
-            onClick={picker.open}
-            disabled={busy}
-            className={`relative flex h-[220px] flex-none items-center justify-center overflow-hidden rounded-[20px] disabled:opacity-60 ${hasPhoto ? 'bg-accent-tint' : 'flex-col gap-2 border-[1.5px] border-dashed border-border text-muted'}`}
-          >
-            {photo ? (
-              previewUrl ? (
-                <img
-                  src={previewUrl}
-                  alt=""
-                  className="absolute inset-0 size-full object-cover"
-                />
-              ) : null
-            ) : entry.photoId ? (
-              <PhotoImg
-                photoId={entry.photoId}
+    <Sheet
+      title={`${STAGE_LABEL[entry.stage]} step`}
+      onClose={onClose}
+      initialFocus={photoRef}
+      after={toast}
+    >
+      <div className="flex flex-col gap-2">
+        <button
+          ref={photoRef}
+          type="button"
+          onClick={picker.open}
+          disabled={busy}
+          className={`relative flex h-[220px] flex-none items-center justify-center overflow-hidden rounded-[20px] disabled:opacity-60 ${hasPhoto ? 'bg-accent-tint' : 'flex-col gap-2 border-[1.5px] border-dashed border-border text-muted'}`}
+        >
+          {photo ? (
+            previewUrl ? (
+              <img
+                src={previewUrl}
                 alt=""
-                className="absolute inset-0 size-full"
+                className="absolute inset-0 size-full object-cover"
               />
-            ) : (
-              <svg
-                aria-hidden="true"
-                width="28"
-                height="28"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M4 8h3l2-2.5h6L17 8h3v11H4z" />
-                <circle cx="12" cy="13" r="3.5" />
-              </svg>
-            )}
-            {hasPhoto ? (
-              <span className="absolute right-3 bottom-3 flex h-9 items-center rounded-[18px] bg-camera/60 px-3.5 text-[14px] font-medium text-white">
-                Change photo
-              </span>
-            ) : (
-              <span className="text-[15px] font-medium">Add photo</span>
-            )}
-          </button>
-          {picker.processing ? (
-            <p role="status" className="text-[14px] text-muted">
-              Getting your photo ready…
-            </p>
+            ) : null
+          ) : entry.photoId ? (
+            <PhotoImg
+              photoId={entry.photoId}
+              alt=""
+              className="absolute inset-0 size-full"
+            />
+          ) : (
+            <svg
+              aria-hidden="true"
+              width="28"
+              height="28"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M4 8h3l2-2.5h6L17 8h3v11H4z" />
+              <circle cx="12" cy="13" r="3.5" />
+            </svg>
+          )}
+          {hasPhoto ? (
+            <span className="absolute right-3 bottom-3 flex h-9 items-center rounded-[18px] bg-camera/60 px-3.5 text-[14px] font-medium text-white">
+              Change photo
+            </span>
+          ) : (
+            <span className="text-[15px] font-medium">Add photo</span>
+          )}
+        </button>
+        {picker.processing ? (
+          <p role="status" className="text-[14px] text-muted">
+            Getting your photo ready…
+          </p>
+        ) : null}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="stepDate" className={fieldLabel}>
+          Date
+        </label>
+        <div className="flex items-center gap-3">
+          <input
+            id="stepDate"
+            type="date"
+            value={dateField}
+            onChange={(e) => setDateField(e.target.value)}
+            className={`${field} min-w-0 flex-1`}
+          />
+          {hasDate ? (
+            <button
+              type="button"
+              onClick={() => {
+                setDateField('')
+                setCleared(true)
+              }}
+              className={linkButton}
+            >
+              Clear date
+            </button>
           ) : null}
         </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="stepDate" className={fieldLabel}>
-            Date
-          </label>
-          <div className="flex items-center gap-3">
-            <input
-              id="stepDate"
-              type="date"
-              value={dateField}
-              onChange={(e) => setDateField(e.target.value)}
-              className={`${field} min-w-0 flex-1`}
-            />
-            {hasDate ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setDateField('')
-                  setCleared(true)
-                }}
-                className={linkButton}
-              >
-                Clear date
-              </button>
-            ) : null}
-          </div>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="stepNote" className={fieldLabel}>
-            Note
-          </label>
-          <input
-            id="stepNote"
-            type="text"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Cone 04, 2 dips…"
-            className={field}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="stepNote" className={fieldLabel}>
+          Note
+        </label>
+        <input
+          id="stepNote"
+          type="text"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="Cone 04, 2 dips…"
+          className={field}
+        />
+      </div>
+      {glazesOn && glazes.rows ? (
+        <div className="flex flex-col gap-1">
+          <StartFromPlan
+            plan={plan}
+            rows={glazes.rows}
+            setRows={glazes.setRows}
+          />
+          <GlazeRows
+            value={glazes.rows}
+            onChange={glazes.setRows}
+            pieceId={entry.pieceId}
           />
         </div>
-        {glazesOn && glazes.rows ? (
-          <div className="flex flex-col gap-1">
-            <StartFromPlan
-              plan={plan}
-              rows={glazes.rows}
-              setRows={glazes.setRows}
-            />
-            <GlazeRows
-              value={glazes.rows}
-              onChange={glazes.setRows}
-              pieceId={entry.pieceId}
-            />
-          </div>
-        ) : null}
-        <div className="flex gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={saving}
-            className="h-14 flex-1 rounded-[28px] border border-border bg-surface text-[16px] font-semibold disabled:opacity-50"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={save}
-            disabled={busy}
-            className="h-14 flex-1 rounded-[28px] bg-accent text-[16px] font-semibold text-white disabled:opacity-50"
-          >
-            Save
-          </button>
-        </div>
-        {picker.input}
-      </div>
-      {toast}
-    </div>
+      ) : null}
+      <SheetActions
+        onCancel={onClose}
+        onSave={save}
+        busy={saving}
+        saveDisabled={picker.processing}
+      />
+      {picker.input}
+    </Sheet>
   )
 }

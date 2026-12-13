@@ -1,7 +1,7 @@
-import { useId, useRef, useState } from 'react'
+import { useState } from 'react'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { fieldLabel } from '../components/PieceFields'
-import { useModal } from '../components/useModal'
+import { Sheet } from '../components/Sheet'
 import { SAVE_ERROR, useToast } from '../components/useToast'
 import { deleteCombo, saveCombo } from '../db/combos'
 import type { SwatchImage } from '../photos/swatchImage'
@@ -26,8 +26,6 @@ const sourceButton =
  */
 export function ComboSheet({ view, onClose }: Props) {
   const { combo, layers, name } = view
-  const titleId = useId()
-  const titleRef = useRef<HTMLHeadingElement>(null)
   const [confirming, setConfirming] = useState(false)
   const [choosingPiece, setChoosingPiece] = useState(false)
   // A photo waiting to be cropped.
@@ -38,12 +36,6 @@ export function ComboSheet({ view, onClose }: Props) {
   }>()
   const [busy, setBusy] = useState(false)
   const { show: showToast, toast } = useToast()
-  // Escape reaches only the modal on top, so the confirm dialog, crop screen
-  // and piece grid take it while they're open. The sheet stays put while a
-  // save runs.
-  useModal(titleRef, () => {
-    if (!busy) onClose()
-  })
   const pieceChoices = useComboPhotoChoices(combo.layers)
   const picker = usePhotoPicker(
     (picked) =>
@@ -80,102 +72,99 @@ export function ComboSheet({ view, onClose }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/40">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="flex max-h-dvh w-full max-w-[430px] flex-col gap-5 overflow-y-auto rounded-t-[28px] bg-background px-5 pt-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] text-ink"
-      >
-        <h2
-          id={titleId}
-          ref={titleRef}
-          tabIndex={-1}
-          className="font-serif text-[24px] leading-tight outline-none"
-        >
-          Edit combo
-        </h2>
-        <div className="flex items-center gap-3.5">
-          <GlazeSwatch
-            color={layers[0].color}
-            photoId={combo.swatchPhotoId}
-            className="size-[76px] flex-none rounded-[18px]"
-          />
-          <p className="min-w-0 text-[18px] leading-tight font-semibold break-words">
-            {name}
-          </p>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <span className={fieldLabel}>Replace photo</span>
-          <div className="flex flex-wrap gap-2">
+    <Sheet
+      title="Edit combo"
+      // Escape reaches only the modal on top, so the confirm dialog, crop screen
+      // and piece grid take it while they're open. The sheet stays put while a
+      // save runs.
+      onClose={() => {
+        if (!busy) onClose()
+      }}
+      after={
+        <>
+          {confirming ? (
+            <ConfirmDialog
+              title={`Delete ${name}?`}
+              body="Its photo goes too. Pieces keep their glazes."
+              confirmLabel="Delete"
+              onConfirm={remove}
+              onCancel={() => setConfirming(false)}
+            />
+          ) : null}
+          {choosingPiece ? (
+            <PiecePhotoGrid
+              title={`Pieces in ${name}`}
+              photoIds={(pieceChoices ?? []).map((c) => c.photoId)}
+              onPick={({ photoId: _photoId, ...picked }) => {
+                setChoosingPiece(false)
+                setCropping(picked)
+              }}
+              onCancel={() => setChoosingPiece(false)}
+            />
+          ) : null}
+          {cropping ? (
+            <CropSwatch
+              source={cropping.blob}
+              width={cropping.width}
+              height={cropping.height}
+              onUse={replace}
+              onCancel={() => setCropping(undefined)}
+            />
+          ) : null}
+          {toast}
+        </>
+      }
+    >
+      <div className="flex items-center gap-3.5">
+        <GlazeSwatch
+          color={layers[0].color}
+          photoId={combo.swatchPhotoId}
+          className="size-[76px] flex-none rounded-[18px]"
+        />
+        <p className="min-w-0 text-[18px] leading-tight font-semibold break-words">
+          {name}
+        </p>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <span className={fieldLabel}>Replace photo</span>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={picker.open}
+            disabled={busy || picker.processing}
+            className={sourceButton}
+          >
+            Add photo
+          </button>
+          {pieceChoices && pieceChoices.length > 0 ? (
             <button
               type="button"
-              onClick={picker.open}
-              disabled={busy || picker.processing}
+              onClick={() => setChoosingPiece(true)}
+              disabled={busy}
               className={sourceButton}
             >
-              Add photo
+              From a piece
             </button>
-            {pieceChoices && pieceChoices.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => setChoosingPiece(true)}
-                disabled={busy}
-                className={sourceButton}
-              >
-                From a piece
-              </button>
-            ) : null}
-          </div>
-          {picker.input}
+          ) : null}
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={busy}
-          className="h-14 rounded-[28px] border border-border bg-surface text-[16px] font-semibold disabled:opacity-50"
-        >
-          Done
-        </button>
-        <button
-          type="button"
-          onClick={() => setConfirming(true)}
-          disabled={busy}
-          className="h-11 self-center text-[16px] font-semibold text-ink underline disabled:opacity-50"
-        >
-          Delete combo
-        </button>
+        {picker.input}
       </div>
-      {confirming ? (
-        <ConfirmDialog
-          title={`Delete ${name}?`}
-          body="Its photo goes too. Pieces keep their glazes."
-          confirmLabel="Delete"
-          onConfirm={remove}
-          onCancel={() => setConfirming(false)}
-        />
-      ) : null}
-      {choosingPiece ? (
-        <PiecePhotoGrid
-          title={`Pieces in ${name}`}
-          photoIds={(pieceChoices ?? []).map((c) => c.photoId)}
-          onPick={({ photoId: _photoId, ...picked }) => {
-            setChoosingPiece(false)
-            setCropping(picked)
-          }}
-          onCancel={() => setChoosingPiece(false)}
-        />
-      ) : null}
-      {cropping ? (
-        <CropSwatch
-          source={cropping.blob}
-          width={cropping.width}
-          height={cropping.height}
-          onUse={replace}
-          onCancel={() => setCropping(undefined)}
-        />
-      ) : null}
-      {toast}
-    </div>
+      <button
+        type="button"
+        onClick={onClose}
+        disabled={busy}
+        className="h-14 rounded-[28px] border border-border bg-surface text-[16px] font-semibold disabled:opacity-50"
+      >
+        Done
+      </button>
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        disabled={busy}
+        className="h-11 self-center text-[16px] font-semibold text-ink underline disabled:opacity-50"
+      >
+        Delete combo
+      </button>
+    </Sheet>
   )
 }

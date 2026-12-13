@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { primaryButton, secondaryButton } from '../components/buttons'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { useModal } from '../components/useModal'
+import { Sheet, SheetTitle } from '../components/Sheet'
 import { db } from '../db/db'
 import { lastSyncedLabel } from '../sync/label'
 import { useSync } from '../sync/useSync'
@@ -10,10 +11,6 @@ import { requestCode, verifyCode } from './api'
 import { RecentlyDeleted } from './RecentlyDeleted'
 import { useAccount } from './useAccount'
 
-const secondary =
-  'h-14 rounded-[28px] border border-border bg-surface text-[16px] font-semibold disabled:opacity-50'
-const primary =
-  'h-14 rounded-[28px] bg-accent text-[16px] font-semibold text-white disabled:opacity-50'
 const field =
   'h-14 w-full rounded-[14px] border border-border bg-surface px-4 text-[16px] text-ink'
 const link =
@@ -35,14 +32,9 @@ type Line = keyof typeof LINES
 
 /** Sign in with an emailed code, or sign out. */
 export function AccountSheet({ onClose }: { onClose: () => void }) {
-  const titleId = useId()
   const titleRef = useRef<HTMLHeadingElement>(null)
   const [warning, setWarning] = useState<string>()
   const [viewing, setViewing] = useState(false)
-  // The confirm dialog handles its own Escape; the sheet stays put meanwhile.
-  useModal(titleRef, () => {
-    if (!warning) onClose()
-  })
   const status = useAccount((s) => s.status)
   const accountEmail = useAccount((s) => s.email)
   const signOut = useAccount((s) => s.signOut)
@@ -169,159 +161,149 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
   )
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/40">
-      <button
-        type="button"
-        aria-hidden="true"
-        tabIndex={-1}
-        onClick={onClose}
-        className="absolute inset-0 cursor-default"
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="relative flex max-h-dvh w-full max-w-[430px] flex-col gap-6 overflow-y-auto rounded-t-[28px] bg-background px-5 pt-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] text-ink"
-      >
-        <h2
-          id={titleId}
-          ref={titleRef}
-          tabIndex={-1}
-          className="font-serif text-[24px] leading-tight outline-none"
-        >
-          {showDeleted ? 'Recently deleted' : 'Account'}
-        </h2>
-        {showDeleted ? (
-          <RecentlyDeleted onBack={() => setViewing(false)} />
-        ) : status === 'signed-in' ? (
-          <section className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1">
-              <p className="text-[16px]">Signed in as {accountEmail}</p>
-              <p className="text-[14px] text-muted">
-                {lastSyncedLabel(lastSyncedAt, syncing, new Date())}
-              </p>
-              {photosWaiting > 0 && (
-                <p className="text-[14px] text-muted">
-                  {photosWaiting === 1
-                    ? '1 photo waiting to upload'
-                    : `${photosWaiting} photos waiting to upload`}
-                </p>
-              )}
-              {failed && (
-                <p className="text-[14px] text-muted">
-                  Couldn&apos;t sync. It will try again later.
-                </p>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setViewing(true)}
-              className={secondary}
-            >
-              Recently deleted
-            </button>
-            <button
-              type="button"
-              onClick={() => void leave()}
-              disabled={busy}
-              className={secondary}
-            >
-              Sign out
-            </button>
-          </section>
-        ) : sentTo ? (
-          <form
-            className="flex flex-col gap-3"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void verify()
-            }}
-          >
-            <p className="text-[16px]">We sent a 6-digit code to {sentTo}.</p>
-            <label className="flex flex-col gap-1 text-[13px] font-semibold text-muted">
-              Code
-              <input
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                pattern="[0-9]{6}"
-                required
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-                className={field}
-              />
-            </label>
-            {message}
-            <button type="submit" disabled={busy} className={primary}>
-              Sign in
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void send(sentTo)}
-              className={link}
-            >
-              Send a new code
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setSentTo(undefined)
-                setLine(undefined)
-                setSpent(false)
-              }}
-              className={link}
-            >
-              Use a different email
-            </button>
-          </form>
-        ) : (
-          <form
-            className="flex flex-col gap-3"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void send(email)
-            }}
-          >
-            <p className="text-[16px]">
-              Sign in to keep your pieces in step across your devices.
+    <Sheet
+      title={showDeleted ? 'Recently deleted' : 'Account'}
+      // The confirm dialog handles its own Escape; the sheet stays put meanwhile.
+      onClose={() => {
+        if (!warning) onClose()
+      }}
+      // This sheet keeps its own title ref, to refocus the title when the view
+      // switches. It goes both here and on the title below.
+      initialFocus={titleRef}
+      header={(title) => <SheetTitle {...title} ref={titleRef} tabIndex={-1} />}
+      dismissOnBackdrop
+      gap={6}
+    >
+      {showDeleted ? (
+        <RecentlyDeleted onBack={() => setViewing(false)} />
+      ) : status === 'signed-in' ? (
+        <section className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <p className="text-[16px]">Signed in as {accountEmail}</p>
+            <p className="text-[14px] text-muted">
+              {lastSyncedLabel(lastSyncedAt, syncing, new Date())}
             </p>
-            <label className="flex flex-col gap-1 text-[13px] font-semibold text-muted">
-              Email
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                enterKeyHint="send"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className={field}
-              />
-            </label>
-            {message}
-            <button type="submit" disabled={busy} className={primary}>
-              Send code
-            </button>
-          </form>
-        )}
-        <button type="button" onClick={onClose} className={secondary}>
-          Close
-        </button>
-        {warning && (
-          <ConfirmDialog
-            title="Sign out?"
-            body={warning}
-            confirmLabel="Sign out"
-            onConfirm={() => {
-              setWarning(undefined)
-              void leave(true)
+            {photosWaiting > 0 && (
+              <p className="text-[14px] text-muted">
+                {photosWaiting === 1
+                  ? '1 photo waiting to upload'
+                  : `${photosWaiting} photos waiting to upload`}
+              </p>
+            )}
+            {failed && (
+              <p className="text-[14px] text-muted">
+                Couldn&apos;t sync. It will try again later.
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setViewing(true)}
+            className={secondaryButton}
+          >
+            Recently deleted
+          </button>
+          <button
+            type="button"
+            onClick={() => void leave()}
+            disabled={busy}
+            className={secondaryButton}
+          >
+            Sign out
+          </button>
+        </section>
+      ) : sentTo ? (
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void verify()
+          }}
+        >
+          <p className="text-[16px]">We sent a 6-digit code to {sentTo}.</p>
+          <label className="flex flex-col gap-1 text-[13px] font-semibold text-muted">
+            Code
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              pattern="[0-9]{6}"
+              required
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+              className={field}
+            />
+          </label>
+          {message}
+          <button type="submit" disabled={busy} className={primaryButton}>
+            Sign in
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void send(sentTo)}
+            className={link}
+          >
+            Send a new code
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setSentTo(undefined)
+              setLine(undefined)
+              setSpent(false)
             }}
-            onCancel={() => setWarning(undefined)}
-          />
-        )}
-      </div>
-    </div>
+            className={link}
+          >
+            Use a different email
+          </button>
+        </form>
+      ) : (
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void send(email)
+          }}
+        >
+          <p className="text-[16px]">
+            Sign in to keep your pieces in step across your devices.
+          </p>
+          <label className="flex flex-col gap-1 text-[13px] font-semibold text-muted">
+            Email
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              enterKeyHint="send"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className={field}
+            />
+          </label>
+          {message}
+          <button type="submit" disabled={busy} className={primaryButton}>
+            Send code
+          </button>
+        </form>
+      )}
+      <button type="button" onClick={onClose} className={secondaryButton}>
+        Close
+      </button>
+      {warning && (
+        <ConfirmDialog
+          title="Sign out?"
+          body={warning}
+          confirmLabel="Sign out"
+          onConfirm={() => {
+            setWarning(undefined)
+            void leave(true)
+          }}
+          onCancel={() => setWarning(undefined)}
+        />
+      )}
+    </Sheet>
   )
 }
