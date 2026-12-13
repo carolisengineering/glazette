@@ -1,7 +1,6 @@
 import {
   EPOCH,
   MAX_DATA_CHARS,
-  RECORD_KINDS,
   type SyncRecord,
 } from '../../shared/syncProtocol'
 import { changedAt } from '../db/changeTime'
@@ -135,7 +134,16 @@ test('readDirty returns the kinds in push order, photos last', async () => {
   await db.entries.add(entryRow('e1', 'p1', 'thrown'))
   await db.pieces.add(pieceRow('p1'))
   const records = await readDirty(db)
-  expect(records.map((r) => r.kind)).toEqual([...RECORD_KINDS])
+  expect(records.map((r) => r.kind)).toEqual([
+    'piece',
+    'entry',
+    'glazeApp',
+    'glaze',
+    'combo',
+    'clay',
+    'settings',
+    'photo',
+  ])
 })
 
 test('markAllDirty marks every row without changing its time', async () => {

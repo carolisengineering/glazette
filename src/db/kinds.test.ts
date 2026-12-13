@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { RECORD_KINDS } from '../../shared/syncProtocol'
 import { GlazetteDB } from './db'
 import { KIND_SPECS, KIND_TABLES } from './kinds'
@@ -29,7 +30,16 @@ test('there is one spec per record kind and no two share a table or a backup key
 })
 
 test('the tables come in push order, photos last', () => {
-  expect(KIND_TABLES).toEqual(RECORD_KINDS.map((k) => KIND_SPECS[k].table))
+  expect(KIND_TABLES).toEqual([
+    'pieces',
+    'entries',
+    'glazeApps',
+    'glazes',
+    'combos',
+    'clays',
+    'settings',
+    'photos',
+  ])
   expect(KIND_TABLES[KIND_TABLES.length - 1]).toBe('photos')
 })
 
@@ -46,11 +56,27 @@ test('the settings check accepts only the app row', () => {
   )
 })
 
+// Read from this file's own directory: vitest also scans the worktrees, so the
+// working directory is not always this checkout.
+const importsOf = (file: string) =>
+  [
+    ...readFileSync(join(__dirname, file), 'utf8').matchAll(
+      /(?:from|import)\s+['"]([^'"]+)['"]/g,
+    ),
+  ].map((m) => m[1])
+
 test('kinds.ts imports only the row checks and shared code', () => {
-  const source = readFileSync('src/db/kinds.ts', 'utf8')
-  const sources = [...source.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])
+  const sources = importsOf('kinds.ts')
   expect(sources.length).toBeGreaterThan(0)
   for (const s of sources) {
-    expect(s === './rowChecks' || s.startsWith('../../shared/')).toBe(true)
+    expect(s === './rowChecks' || s.startsWith('../../shared/'), s).toBe(true)
+  }
+})
+
+test('rowChecks.ts imports nothing from the database, sync or backup', () => {
+  const sources = importsOf('rowChecks.ts')
+  expect(sources.length).toBeGreaterThan(0)
+  for (const s of sources) {
+    expect(s, s).not.toMatch(/(^|\/)(db|sync|backup)(\/|$)|^\.\/db$/)
   }
 })

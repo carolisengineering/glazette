@@ -1963,7 +1963,7 @@ test('a photo in a backup needs only a valid hash', async () => {
   ).rejects.toBeInstanceOf(NotABackupError)
 })
 
-test('settings in a backup may be null, and need not be the app row', async () => {
+test('settings in a backup may be null or absent, and need not be the app row', async () => {
   await expect(
     importZip(zipOf(backup({ settings: null }))),
   ).resolves.toBeDefined()
@@ -1972,6 +1972,15 @@ test('settings in a backup may be null, and need not be the app row', async () =
   await expect(
     importZip(zipOf(backup({ settings: other }))),
   ).resolves.toBeDefined()
+  await db.settings.clear()
+  const absent: Record<string, unknown> = { ...backup() }
+  delete absent.settings
+  await expect(importZip(zipOf(absent))).resolves.toBeDefined()
+  expect(await db.settings.count()).toBe(0)
+  await expect(
+    importZip(zipOf({ ...backup(), settings: 42 })),
+  ).rejects.toBeInstanceOf(NotABackupError)
+  await importZip(zipOf(backup({ settings: other })))
   // Accepted, and merged as the app row: the id is replaced.
   expect(await db.settings.toArray()).toMatchObject([
     { id: 'app', studioName: 'Penguin Foot' },
