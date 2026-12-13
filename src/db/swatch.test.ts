@@ -1,7 +1,9 @@
 import type { SwatchImage } from '../photos/swatchImage'
 import { resetAppDb } from '../test/appDb'
+import { entryRow, glazeRow, photoRow, pieceRow } from '../test/rows'
 import { saveCombo } from './combos'
 import { db } from './db'
+import { removePhoto } from './ops'
 import { withPhotoHolders } from './photoRefs'
 import { deleteGlaze, liveSwatchIds, releaseSwatch, saveGlaze } from './swatch'
 
@@ -152,4 +154,26 @@ test("liveSwatchIds includes live combos' swatches, not deleted ones'", async ()
   const ids = await liveSwatchIds(db)
   expect(ids.has(livePhoto)).toBe(true)
   expect(ids.has(gonePhoto)).toBe(false)
+})
+
+test('a swatch that a live step also shows stays', async () => {
+  await db.photos.add(photoRow('p1', 'hash-p1'))
+  await db.pieces.add(pieceRow('pc'))
+  await db.entries.add(entryRow('e1', 'pc', 'bisqued', { photoId: 'p1' }))
+  await db.glazes.add(glazeRow('g1', 'Celadon', { swatchPhotoId: 'p1' }))
+  await saveGlaze({ ...base, id: 'g1' }, { kind: 'remove' })
+  expect((await db.photos.get('p1'))?.deletedAt).toBeUndefined()
+  expect((await db.glazes.get('g1'))?.swatchPhotoId).toBeUndefined()
+})
+
+test('it goes once the step lets go too', async () => {
+  await db.photos.add(photoRow('p1', 'hash-p1'))
+  await db.pieces.add(pieceRow('pc'))
+  await db.entries.add(entryRow('e1', 'pc', 'bisqued', { photoId: 'p1' }))
+  await db.glazes.add(glazeRow('g1', 'Celadon', { swatchPhotoId: 'p1' }))
+  await saveGlaze({ ...base, id: 'g1' }, { kind: 'remove' })
+  await removePhoto('e1')
+  const photo = await db.photos.get('p1')
+  expect(photo?.deletedAt).toBeTruthy()
+  expect(photo?.lastEntryId).toBe('e1')
 })
