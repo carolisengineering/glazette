@@ -2,6 +2,7 @@ import type { SwatchImage } from '../photos/swatchImage'
 import { resetAppDb } from '../test/appDb'
 import { saveCombo } from './combos'
 import { db } from './db'
+import { withPhotoHolders } from './photoRefs'
 import { deleteGlaze, liveSwatchIds, releaseSwatch, saveGlaze } from './swatch'
 
 beforeEach(async () => {
@@ -74,7 +75,7 @@ test('releaseSwatch keeps a photo another live glaze still links', async () => {
   expect((await db.glazes.get(b))?.swatchPhotoId).toBe(photoId)
   await saveGlaze({ ...base, id: a }, { kind: 'remove' })
   expect((await db.photos.get(photoId))?.deletedAt).toBeUndefined()
-  await db.transaction('rw', db.glazes, db.photos, () =>
+  await db.transaction('rw', withPhotoHolders(db, [db.photos]), () =>
     releaseSwatch(db, photoId, new Date().toISOString()),
   )
   expect((await db.photos.get(photoId))?.deletedAt).toBeUndefined()
@@ -89,7 +90,7 @@ test('releaseSwatch clears a stale place from the photo it throws away', async (
     lastComboId: 'c1',
     lastColor: '#112233',
   })
-  await db.transaction('rw', db.glazes, db.combos, db.photos, () =>
+  await db.transaction('rw', withPhotoHolders(db, [db.photos]), () =>
     releaseSwatch(db, photoId, new Date().toISOString()),
   )
   const row = await db.photos.get(photoId)
@@ -106,9 +107,7 @@ test('releaseSwatch with a place writes it and clears the other place fields', a
   await db.photos.update(photoId, { lastComboId: 'c1' })
   const released = await db.transaction(
     'rw',
-    db.glazes,
-    db.combos,
-    db.photos,
+    withPhotoHolders(db, [db.photos]),
     () =>
       releaseSwatch(db, photoId, new Date().toISOString(), {
         lastGlazeId: id,

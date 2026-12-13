@@ -2,6 +2,7 @@ import { storePhoto } from '../photos/store'
 import type { SwatchImage } from '../photos/swatchImage'
 import { changeTime } from './changeTime'
 import { db } from './db'
+import { withPhotoHolders } from './photoRefs'
 import { releaseSwatch } from './swatch'
 
 const MASK = 0xffffffffffffffffn
@@ -41,10 +42,7 @@ export async function saveCombo(
   const id = comboId(layers)
   await db.transaction(
     'rw',
-    db.combos,
-    db.glazes,
-    db.photos,
-    db.photoBytes,
+    withPhotoHolders(db, [db.combos, db.glazes, db.photos, db.photoBytes]),
     async () => {
       const existing = await db.combos.get(id)
       const previous = existing?.swatchPhotoId
@@ -71,11 +69,15 @@ export async function saveCombo(
 
 /** Soft-deletes a combo and releases its swatch photo. */
 export async function deleteCombo(id: string): Promise<void> {
-  await db.transaction('rw', db.combos, db.glazes, db.photos, async () => {
-    const combo = await db.combos.get(id)
-    if (!combo) return
-    const now = new Date().toISOString()
-    await db.combos.update(id, { deletedAt: now })
-    await releaseSwatch(db, combo.swatchPhotoId, now)
-  })
+  await db.transaction(
+    'rw',
+    withPhotoHolders(db, [db.combos, db.glazes, db.photos]),
+    async () => {
+      const combo = await db.combos.get(id)
+      if (!combo) return
+      const now = new Date().toISOString()
+      await db.combos.update(id, { deletedAt: now })
+      await releaseSwatch(db, combo.swatchPhotoId, now)
+    },
+  )
 }

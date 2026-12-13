@@ -3,18 +3,20 @@ import { changeTime } from './changeTime'
 import { db as appDb, type GlazetteDB, newId, UNDELETE_PHOTO } from './db'
 import { buildSteps } from './ops'
 import { releasePhoto } from './photoLinks'
+import { withPhotoHolders } from './photoRefs'
 import { currentStage, STAGES, stagesBetween } from './stage'
 import type { Photo, Piece, Stage } from './types'
 
 const nowIso = (): string => new Date().toISOString()
 
-const tablesOf = (db: GlazetteDB) => [
-  db.pieces,
-  db.entries,
-  db.glazeApps,
-  db.photos,
-  db.photoBytes,
-]
+const tablesOf = (db: GlazetteDB) =>
+  withPhotoHolders(db, [
+    db.pieces,
+    db.entries,
+    db.glazeApps,
+    db.photos,
+    db.photoBytes,
+  ])
 
 /**
  * Photos with their place cleared, waiting to download when this device lacks

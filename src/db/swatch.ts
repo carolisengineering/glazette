@@ -3,6 +3,7 @@ import type { SwatchImage } from '../photos/swatchImage'
 import { changeTime } from './changeTime'
 import type { GlazetteDB } from './db'
 import { db, newId } from './db'
+import { withPhotoHolders } from './photoRefs'
 import type { Glaze, Photo } from './types'
 
 /** What a save does to the glaze's swatch: leave it, replace it, or take it away. */
@@ -73,10 +74,7 @@ export async function saveGlaze(
   const id = input.id ?? newId()
   await db.transaction(
     'rw',
-    db.glazes,
-    db.combos,
-    db.photos,
-    db.photoBytes,
+    withPhotoHolders(db, [db.glazes, db.combos, db.photos, db.photoBytes]),
     async () => {
       const existing = input.id ? await db.glazes.get(id) : undefined
       const previous = existing?.swatchPhotoId
@@ -107,11 +105,15 @@ export async function saveGlaze(
 
 /** Soft-deletes a glaze and releases its swatch photo. */
 export async function deleteGlaze(id: string): Promise<void> {
-  await db.transaction('rw', db.glazes, db.combos, db.photos, async () => {
-    const glaze = await db.glazes.get(id)
-    if (!glaze) return
-    const now = new Date().toISOString()
-    await db.glazes.update(id, { deletedAt: now })
-    if (glaze.swatchPhotoId) await releaseSwatch(db, glaze.swatchPhotoId, now)
-  })
+  await db.transaction(
+    'rw',
+    withPhotoHolders(db, [db.glazes, db.combos, db.photos]),
+    async () => {
+      const glaze = await db.glazes.get(id)
+      if (!glaze) return
+      const now = new Date().toISOString()
+      await db.glazes.update(id, { deletedAt: now })
+      if (glaze.swatchPhotoId) await releaseSwatch(db, glaze.swatchPhotoId, now)
+    },
+  )
 }

@@ -2,6 +2,7 @@ import type { Table } from 'dexie'
 import { changedAt, changeTime, justAfter } from '../db/changeTime'
 import { comboId } from '../db/combos'
 import type { GlazetteDB } from '../db/db'
+import { withPhotoHolders } from '../db/photoRefs'
 import { nameKey } from '../db/rowChecks'
 import { DEFAULT_GLAZE_COLOR } from '../db/seed'
 import { releaseSwatch } from '../db/swatch'
@@ -26,7 +27,7 @@ export function mergeByName(
 ): Promise<void> {
   return db.transaction(
     'rw',
-    [
+    withPhotoHolders(db, [
       db.glazes,
       db.combos,
       db.clays,
@@ -34,7 +35,7 @@ export function mergeByName(
       db.pieces,
       db.settings,
       db.photos,
-    ],
+    ]),
     async () => {
       const glazes = await joinByName(db, db.glazes, accountIds.glaze)
       const clays = await joinByName(db, db.clays, accountIds.clay)

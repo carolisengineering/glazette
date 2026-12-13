@@ -2,6 +2,7 @@ import type { SwatchImage } from '../photos/swatchImage'
 import { resetAppDb } from '../test/appDb'
 import { comboId, deleteCombo, saveCombo } from './combos'
 import { db } from './db'
+import { withPhotoHolders } from './photoRefs'
 import { releaseSwatch } from './swatch'
 
 beforeEach(async () => {
@@ -113,7 +114,7 @@ test('a hidden combo still keeps its swatch', async () => {
   })
   const id = await saveCombo(['g1', 'g2'], swatch('h1'))
   const photoId = (await db.combos.get(id))?.swatchPhotoId as string
-  await db.transaction('rw', db.glazes, db.combos, db.photos, () =>
+  await db.transaction('rw', withPhotoHolders(db, [db.photos]), () =>
     releaseSwatch(db, photoId, '2026-11-19T01:00:00.000Z'),
   )
   expect((await db.photos.get(photoId))?.deletedAt).toBeUndefined()

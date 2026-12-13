@@ -12,6 +12,7 @@ import {
   updatePiece,
   upsertClay,
 } from './ops'
+import { withPhotoHolders } from './photoRefs'
 import {
   type PhotoSwap,
   type StepDetails,
@@ -87,7 +88,7 @@ export function saveStepEdit(
 ): Promise<{ swap: PhotoSwap | undefined; glazesChanged: boolean }> {
   return db.transaction(
     'rw',
-    [
+    withPhotoHolders(db, [
       db.pieces,
       db.entries,
       db.glazeApps,
@@ -95,7 +96,7 @@ export function saveStepEdit(
       db.settings,
       db.photos,
       db.photoBytes,
-    ],
+    ]),
     async () => {
       const { glazes, ...details } = input
       const swap = await saveStepDetails(details)
@@ -226,7 +227,13 @@ export function saveTileCombo(input: {
 }): Promise<string> {
   return db.transaction(
     'rw',
-    [db.combos, db.glazes, db.settings, db.photos, db.photoBytes],
+    withPhotoHolders(db, [
+      db.combos,
+      db.glazes,
+      db.settings,
+      db.photos,
+      db.photoBytes,
+    ]),
     async () => {
       const { top, bottomId, image } = input
       const topId =
