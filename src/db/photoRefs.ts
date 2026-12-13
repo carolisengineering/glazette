@@ -1,5 +1,6 @@
 import type { Table } from 'dexie'
 import { PHOTO_HOLDERS } from '../../shared/serverFields'
+import { changedAt, justAfter } from './changeTime'
 import type { GlazetteDB } from './db'
 import { KIND_SPECS } from './kinds'
 
@@ -54,4 +55,38 @@ export async function isPhotoShown(
     if (hit) return true
   }
   return false
+}
+
+/**
+ * Moves every holder row, live or deleted, that links a merged-away photo to
+ * the photo it ended up in, following chains to their end. `movedTo` maps a
+ * merged-away id to the id it merged into. Each moved row is dated just after
+ * its last change; rows that link no moved photo are not written. Call inside
+ * a transaction that includes the holders' tables.
+ */
+export async function repointPhotos(
+  db: GlazetteDB,
+  movedTo: ReadonlyMap<string, string>,
+): Promise<void> {
+  const end = (id: string): string => {
+    const seen = new Set<string>()
+    let at = id
+    for (let next = movedTo.get(at); next; next = movedTo.get(at)) {
+      if (seen.has(at)) break
+      seen.add(at)
+      at = next
+    }
+    return at
+  }
+  for (const holder of PHOTO_HOLDERS) {
+    await holderTable(db, holder)
+      .filter((row) => {
+        const id = row[holder.field]
+        return typeof id === 'string' && movedTo.has(id)
+      })
+      .modify((row) => {
+        row[holder.field] = end(row[holder.field] as string)
+        row.updatedAt = justAfter(changedAt(row))
+      })
+  }
 }

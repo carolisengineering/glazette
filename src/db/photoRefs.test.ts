@@ -2,10 +2,12 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { resetAppDb } from '../test/appDb'
 import { comboRow, entryRow, glazeRow, pieceRow, T1 } from '../test/rows'
+import { justAfter } from './changeTime'
 import { db } from './db'
 import {
   holderTables,
   isPhotoShown,
+  repointPhotos,
   shownPhotoIds,
   withPhotoHolders,
 } from './photoRefs'
@@ -89,6 +91,101 @@ test('isPhotoShown is false when only deleted rows link the photo or nothing doe
   expect(await isPhotoShown(db, 'p2')).toBe(false)
   expect(await isPhotoShown(db, 'p3')).toBe(false)
   expect(await isPhotoShown(db, 'nothing')).toBe(false)
+})
+
+const repoint = (pairs: [string, string][]) =>
+  db.transaction('rw', withPhotoHolders(db, []), () =>
+    repointPhotos(db, new Map(pairs)),
+  )
+
+test('repointPhotos moves a step, a glaze and a combo to the new photo', async () => {
+  await db.pieces.add(pieceRow('pc'))
+  await db.entries.add(entryRow('e1', 'pc', 'bisqued', { photoId: 'a' }))
+  await db.glazes.add(glazeRow('g1', 'Blue', { swatchPhotoId: 'a' }))
+  await db.combos.add(comboRow(['g1', 'g2'], 'a'))
+  await repoint([['a', 'b']])
+  expect((await db.entries.get('e1'))?.photoId).toBe('b')
+  expect((await db.glazes.get('g1'))?.swatchPhotoId).toBe('b')
+  expect((await db.combos.toArray())[0].swatchPhotoId).toBe('b')
+})
+
+test('repointPhotos moves a deleted step too', async () => {
+  await db.pieces.add(pieceRow('pc'))
+  await db.entries.add(
+    entryRow('e1', 'pc', 'bisqued', { photoId: 'a', deletedAt: T1 }),
+  )
+  await repoint([['a', 'b']])
+  expect((await db.entries.get('e1'))?.photoId).toBe('b')
+})
+
+test('repointPhotos follows a chain to its end', async () => {
+  await db.pieces.add(pieceRow('pc'))
+  await db.entries.add(entryRow('e1', 'pc', 'bisqued', { photoId: 'a' }))
+  await repoint([
+    ['a', 'b'],
+    ['b', 'c'],
+  ])
+  expect((await db.entries.get('e1'))?.photoId).toBe('c')
+})
+
+test('repointPhotos returns on a loop and lands on one of its photos', async () => {
+  await db.pieces.add(pieceRow('pc'))
+  await db.entries.add(entryRow('e1', 'pc', 'bisqued', { photoId: 'a' }))
+  await repoint([
+    ['a', 'b'],
+    ['b', 'a'],
+  ])
+  expect(['a', 'b']).toContain((await db.entries.get('e1'))?.photoId)
+})
+
+test('repointPhotos dates each moved row just after its earlier change', async () => {
+  await db.pieces.add(pieceRow('pc'))
+  await db.entries.add(
+    entryRow('e1', 'pc', 'bisqued', { photoId: 'a', updatedAt: T1 }),
+  )
+  await db.glazes.add(
+    glazeRow('g1', 'Blue', { swatchPhotoId: 'a', updatedAt: T1 }),
+  )
+  await db.combos.add(comboRow(['g1', 'g2'], 'a', { updatedAt: T1 }))
+  await repoint([['a', 'b']])
+  expect((await db.entries.get('e1'))?.updatedAt).toBe(justAfter(T1))
+  expect((await db.glazes.get('g1'))?.updatedAt).toBe(justAfter(T1))
+  expect((await db.combos.toArray())[0].updatedAt).toBe(justAfter(T1))
+})
+
+test('repointPhotos leaves a row that links another photo untouched', async () => {
+  await db.pieces.add(pieceRow('pc'))
+  await db.entries.add(
+    entryRow('e1', 'pc', 'bisqued', { photoId: 'a', updatedAt: T1 }),
+  )
+  await db.entries.add(
+    entryRow('e2', 'pc', 'bisqued', { photoId: 'z', updatedAt: T1 }),
+  )
+  await db.entries.toCollection().modify((e) => {
+    delete e.dirty
+  })
+  await repoint([['a', 'b']])
+  const moved = await db.entries.get('e1')
+  const same = await db.entries.get('e2')
+  expect(moved?.dirty).toBe(1)
+  expect(same?.photoId).toBe('z')
+  expect(same?.updatedAt).toBe(T1)
+  expect(same?.dirty).toBeUndefined()
+})
+
+test('repointPhotos with an empty map changes nothing', async () => {
+  await db.pieces.add(pieceRow('pc'))
+  await db.entries.add(
+    entryRow('e1', 'pc', 'bisqued', { photoId: 'a', updatedAt: T1 }),
+  )
+  await db.entries.toCollection().modify((e) => {
+    delete e.dirty
+  })
+  await repoint([])
+  const row = await db.entries.get('e1')
+  expect(row?.photoId).toBe('a')
+  expect(row?.updatedAt).toBe(T1)
+  expect(row?.dirty).toBeUndefined()
 })
 
 test('photoRefs.ts has no runtime import of the database, sync, backup or photos', () => {
