@@ -9,13 +9,13 @@ import {
 import type { GlazetteDB } from '../db/db'
 import { captureError } from '../telemetry/telemetry'
 import { holdDropped, releaseHeld } from './droppedPhotos'
+import { mergeByName } from './firstSignIn'
 import { mergePhotosByHash } from './photoMerge'
 import {
   type ApplyResult,
   applyRecords,
   clearDirty,
   markAllDirty,
-  mergeByName,
   readDirty,
   recordKey,
 } from './records'
