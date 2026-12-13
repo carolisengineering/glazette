@@ -80,9 +80,14 @@ export function Sheet({
   const titleId = useId()
   const titleRef = useRef<HTMLHeadingElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
   const focusTitle = initialFocus === undefined
   const focusPanel = initialFocus === 'panel'
-  useModal(focusPanel ? panelRef : (initialFocus ?? titleRef), onClose)
+  useModal(
+    focusPanel ? panelRef : (initialFocus ?? titleRef),
+    onClose,
+    containerRef,
+  )
 
   const titleProps: SheetTitleProps = {
     id: titleId,
@@ -92,6 +97,7 @@ export function Sheet({
 
   return (
     <div
+      ref={containerRef}
       className={`fixed inset-0 flex items-end justify-center bg-ink/40 ${LEVEL[level]}`}
     >
       {dismissOnBackdrop && (
@@ -109,7 +115,7 @@ export function Sheet({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={focusPanel ? -1 : undefined}
-        className={`flex max-h-dvh w-full max-w-[430px] flex-col overflow-y-auto rounded-t-[28px] bg-background px-5 pt-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] text-ink ${GAP[gap]}${dismissOnBackdrop ? ' relative' : ''}`}
+        className={`flex max-h-dvh w-full max-w-[430px] flex-col overflow-y-auto overscroll-contain rounded-t-[28px] bg-background px-5 pt-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] text-ink ${GAP[gap]}${dismissOnBackdrop ? ' relative' : ''}`}
       >
         {header ? header(titleProps) : <SheetTitle {...titleProps} />}
         {children}

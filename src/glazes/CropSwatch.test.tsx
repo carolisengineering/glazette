@@ -36,6 +36,13 @@ function setup() {
 }
 
 describe('CropSwatch', () => {
+  it('Tab from the last button goes to the first, inside the cropper', async () => {
+    setup()
+    screen.getByRole('button', { name: 'Use swatch' }).focus()
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+  })
+
   it('Use swatch passes the made image to onUse', async () => {
     const { onUse } = setup()
     await userEvent.click(screen.getByRole('button', { name: 'Use swatch' }))
