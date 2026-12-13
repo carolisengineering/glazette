@@ -9,14 +9,13 @@ import type { Photo, Piece, Stage } from './types'
 
 const nowIso = (): string => new Date().toISOString()
 
-const tablesOf = (db: GlazetteDB) =>
-  withPhotoHolders(db, [
-    db.pieces,
-    db.entries,
-    db.glazeApps,
-    db.photos,
-    db.photoBytes,
-  ])
+const tablesOf = (db: GlazetteDB) => [
+  db.pieces,
+  db.entries,
+  db.glazeApps,
+  db.photos,
+  db.photoBytes,
+]
 
 /**
  * Photos with their place cleared, waiting to download when this device lacks
@@ -95,7 +94,7 @@ export function putBackPhoto(
   id: string,
   db: GlazetteDB = appDb,
 ): Promise<Piece | undefined> {
-  return db.transaction('rw', tablesOf(db), async () => {
+  return db.transaction('rw', withPhotoHolders(db, tablesOf(db)), async () => {
     const photo = await db.photos.get(id)
     if (!photo?.deletedAt || photo.purgedAt) return undefined
     const now = nowIso()

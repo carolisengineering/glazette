@@ -117,12 +117,11 @@ export function undeleted(photo: Photo, now: string): Partial<Photo> {
   return { ...UNDELETE_PHOTO, updatedAt: changeTime(photo, now) }
 }
 
-/** Brings a photo back with `undeleted(photo, now)` and any `extra` changes. */
+/** Brings a photo back with `undeleted(photo, now)`. */
 export async function undeletePhoto(
   db: GlazetteDB,
   photo: Photo,
   now: string,
-  extra: Partial<Photo> = {},
 ): Promise<void> {
-  await db.photos.update(photo.id, { ...undeleted(photo, now), ...extra })
+  await db.photos.update(photo.id, undeleted(photo, now))
 }
