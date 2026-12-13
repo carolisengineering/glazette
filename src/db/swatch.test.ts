@@ -152,3 +152,34 @@ test('it goes once the step lets go too', async () => {
   expect(photo?.deletedAt).toBeTruthy()
   expect(photo?.lastEntryId).toBe('e1')
 })
+
+const FUTURE = '2099-01-01T00:00:00.000Z'
+
+test('saving a swatch whose photo was deleted ahead of the clock keeps the undelete dated to win', async () => {
+  await db.photos.add(
+    photoRow('ph1', 'h1', { deletedAt: FUTURE, updatedAt: FUTURE }),
+  )
+
+  const id = await saveGlaze(base, { kind: 'set', image: swatch('h1') })
+
+  expect((await db.glazes.get(id))?.swatchPhotoId).toBe('ph1')
+  const row = await db.photos.get('ph1')
+  expect(row?.deletedAt).toBeUndefined()
+  expect(row?.swatch).toBe(1)
+  expect((row?.updatedAt ?? '') > FUTURE).toBe(true)
+})
+
+test('saving a swatch whose live photo already has the flag does not touch the photo', async () => {
+  await db.photos.add(
+    photoRow('ph1', 'h1', {
+      swatch: 1,
+      updatedAt: '2026-11-01T00:00:00.000Z',
+    }),
+  )
+
+  await saveGlaze(base, { kind: 'set', image: swatch('h1') })
+
+  expect((await db.photos.get('ph1'))?.updatedAt).toBe(
+    '2026-11-01T00:00:00.000Z',
+  )
+})

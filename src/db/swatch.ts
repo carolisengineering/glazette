@@ -61,7 +61,13 @@ export async function saveGlaze(
       if (swatch.kind === 'set') {
         const { color, ...image } = swatch.image
         newPhotoId = await storePhoto(image)
-        await db.photos.update(newPhotoId, { swatch: 1 })
+        const stored = (await db.photos.get(newPhotoId)) as Photo
+        if (!stored.swatch) {
+          await db.photos.update(newPhotoId, {
+            swatch: 1,
+            updatedAt: changeTime(stored, now),
+          })
+        }
         fields = { ...fields, swatchPhotoId: newPhotoId, color }
       } else if (swatch.kind === 'remove') {
         newPhotoId = undefined

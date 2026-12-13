@@ -4,6 +4,7 @@ import { changeTime } from './changeTime'
 import { db } from './db'
 import { withPhotoHolders } from './photoRefs'
 import { releaseSwatch } from './swatch'
+import type { Photo } from './types'
 
 const MASK = 0xffffffffffffffffn
 const PRIME = 0x100000001b3n
@@ -49,7 +50,13 @@ export async function saveCombo(
       const now = new Date().toISOString()
       const { color: _color, ...rest } = image
       const photoId = await storePhoto(rest)
-      await db.photos.update(photoId, { swatch: 1 })
+      const stored = (await db.photos.get(photoId)) as Photo
+      if (!stored.swatch) {
+        await db.photos.update(photoId, {
+          swatch: 1,
+          updatedAt: changeTime(stored, now),
+        })
+      }
       await db.combos.put({
         id,
         layers,
