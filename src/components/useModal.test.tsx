@@ -341,3 +341,36 @@ test('a pop-up closed before the deferred check runs leaves no check behind', ()
   vi.runAllTimers()
   expect(document.body).toHaveFocus()
 })
+
+test('Tab with focus on the page body is left to the browser', () => {
+  renderWithPage(
+    <Popup>
+      <button type="button">one</button>
+      <button type="button">two</button>
+    </Popup>,
+  )
+  button('two').focus()
+  ;(document.activeElement as HTMLElement).blur()
+  expect(document.body).toHaveFocus()
+  expect(fireEvent.keyDown(document.body, { key: 'Tab' })).toBe(true)
+  expect(fireEvent.keyDown(document.body, { key: 'Tab', shiftKey: true })).toBe(
+    true,
+  )
+  expect(document.body).toHaveFocus()
+})
+
+test('Ctrl, Alt and Meta with Tab are not treated as Tab', () => {
+  renderWithPage(
+    <Popup>
+      <button type="button">one</button>
+      <button type="button">two</button>
+    </Popup>,
+  )
+  button('two').focus()
+  for (const mod of ['ctrlKey', 'altKey', 'metaKey']) {
+    expect(fireEvent.keyDown(button('two'), { key: 'Tab', [mod]: true })).toBe(
+      true,
+    )
+  }
+  expect(button('two')).toHaveFocus()
+})

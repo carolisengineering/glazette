@@ -45,6 +45,7 @@ export function useModal(
       if (openModals[openModals.length - 1] !== id) return
       if (e.key === 'Escape') close.current()
       if (e.key !== 'Tab' || !container.current) return
+      if (e.ctrlKey || e.altKey || e.metaKey) return
       const controls = tabbable(container.current)
       const first = controls[0]
       const last = controls[controls.length - 1]
@@ -53,7 +54,10 @@ export function useModal(
         return
       }
       const here = document.activeElement
-      const outside = !controls.includes(here as HTMLElement)
+      // With focus on <body> (a control vanished, or a tap on blank space) the
+      // browser continues from where focus was lost.
+      const outside =
+        here !== document.body && !controls.includes(here as HTMLElement)
       if (e.shiftKey ? here === first || outside : here === last || outside) {
         e.preventDefault()
         ;(e.shiftKey ? last : first).focus()
