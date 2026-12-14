@@ -1,9 +1,9 @@
 import type { ProcessedImage } from '../photos/process'
 import { storePhoto } from '../photos/store'
-import { changeTime } from './changeTime'
-import { db, newId, UNDELETE_PHOTO } from './db'
+import { db, newId } from './db'
 import { type GlazeInput, toIsoDate } from './ops'
 import { releasePhoto } from './photoLinks'
+import { undeletePhoto, withPhotoHolders } from './photoRefs'
 import type { GlazeApplication, StageEntry } from './types'
 
 const nowIso = (): string => new Date().toISOString()
@@ -69,7 +69,8 @@ export async function setStepGlazes(
 export interface StepDetails {
   entryId: string
   note: string // trimmed; '' removes the note
-  date: string | undefined // any parseable date, stored as full ISO; undefined clears
+  // Any parseable date, stored as full ISO; undefined clears.
+  date: string | undefined
   photo?: ProcessedImage // a photo to put on the step
 }
 
@@ -82,19 +83,17 @@ export interface PhotoSwap {
 
 /**
  * Saves a step's note, date and photo in one transaction. Glazes are saved
- * separately with `setStepGlazes`, on the piece's glaze step. Replacing an existing photo with a different image returns the
- * swap so it can be undone; the old photo goes to Recently Deleted unless
- * another live step shows it.
+ * separately with `setStepGlazes`, on the piece's glaze step. Replacing an
+ * existing photo with a different image returns the swap so it can be undone;
+ * the old photo goes to Recently Deleted unless a live step, glaze or combo
+ * still shows it.
  */
 export async function saveStepDetails(
   input: StepDetails,
 ): Promise<PhotoSwap | undefined> {
   return db.transaction(
     'rw',
-    db.entries,
-    db.pieces,
-    db.photos,
-    db.photoBytes,
+    withPhotoHolders(db, [db.entries, db.pieces, db.photos, db.photoBytes]),
     async () => {
       const entry = await db.entries.get(input.entryId)
       if (!entry || entry.deletedAt) throw new Error('Step not found')
@@ -133,34 +132,35 @@ export async function saveStepDetails(
 
 /**
  * Reverses a photo swap: puts the old photo and date back on the step and sends
- * the new photo to Recently Deleted (unless another live step shows it). Acts
- * only while the step is live and still shows the new photo, and the old photo
- * exists and isn't purged. Returns whether it acted.
+ * the new photo to Recently Deleted (unless a live step, glaze or combo still
+ * shows it). Acts only while the step is live and still shows the new photo,
+ * and the old photo exists and isn't purged. Returns whether it acted.
  */
 export async function undoPhotoSwap(swap: PhotoSwap): Promise<boolean> {
-  return db.transaction('rw', db.entries, db.pieces, db.photos, async () => {
-    const entry = await db.entries.get(swap.entryId)
-    if (!entry || entry.deletedAt || entry.photoId !== swap.newPhotoId) {
-      return false
-    }
-    const old = await db.photos.get(swap.oldPhotoId)
-    if (!old || old.purgedAt) return false
-    const now = nowIso()
-    if (old.deletedAt) {
-      await db.photos.update(old.id, {
-        ...UNDELETE_PHOTO,
-        updatedAt: changeTime(old, now),
-      })
-    }
-    const patch: Partial<StageEntry> = {
-      photoId: swap.oldPhotoId,
-      date: swap.oldDate,
-    }
-    await db.entries.update(entry.id, patch)
-    await releasePhoto(db, { ...entry, ...patch }, swap.newPhotoId, now)
-    await db.pieces.update(entry.pieceId, { updatedAt: now })
-    return true
-  })
+  return db.transaction(
+    'rw',
+    withPhotoHolders(db, [db.entries, db.pieces, db.photos]),
+    async () => {
+      const entry = await db.entries.get(swap.entryId)
+      if (!entry || entry.deletedAt || entry.photoId !== swap.newPhotoId) {
+        return false
+      }
+      const old = await db.photos.get(swap.oldPhotoId)
+      if (!old || old.purgedAt) return false
+      const now = nowIso()
+      if (old.deletedAt) {
+        await undeletePhoto(db, old, now)
+      }
+      const patch: Partial<StageEntry> = {
+        photoId: swap.oldPhotoId,
+        date: swap.oldDate,
+      }
+      await db.entries.update(entry.id, patch)
+      await releasePhoto(db, { ...entry, ...patch }, swap.newPhotoId, now)
+      await db.pieces.update(entry.pieceId, { updatedAt: now })
+      return true
+    },
+  )
 }
 
 /**

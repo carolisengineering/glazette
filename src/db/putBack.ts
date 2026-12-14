@@ -1,8 +1,9 @@
 import { hashesHeld } from '../photos/bytes'
 import { changeTime } from './changeTime'
-import { db as appDb, type GlazetteDB, newId, UNDELETE_PHOTO } from './db'
+import { db as appDb, type GlazetteDB, newId } from './db'
 import { buildSteps } from './ops'
 import { releasePhoto } from './photoLinks'
+import { undeleted, withPhotoHolders } from './photoRefs'
 import { currentStage, STAGES, stagesBetween } from './stage'
 import type { Photo, Piece, Stage } from './types'
 
@@ -35,8 +36,7 @@ export async function bringBack(
     photos.map((p) => ({
       key: p.id,
       changes: {
-        ...UNDELETE_PHOTO,
-        updatedAt: changeTime(p, now),
+        ...undeleted(p, now),
         ...(p.blob || held.has(p.hash) ? {} : { needsDownload: 1 as const }),
       },
     })),
@@ -86,15 +86,15 @@ export function putBackPiece(
  * the piece it was on, or on a new piece when that piece is gone. A deleted
  * piece comes back too. When its old step now shows another photo, it goes
  * back on that step anyway and the other photo goes to Recently Deleted
- * (unless another live step still shows it). Returns the piece the photo is
- * now on, or undefined (changing nothing) when the photo is missing, live or
- * purged.
+ * (unless a live step, glaze or combo still shows it). Returns the piece the
+ * photo is now on, or undefined (changing nothing) when the photo is missing,
+ * live or purged.
  */
 export function putBackPhoto(
   id: string,
   db: GlazetteDB = appDb,
 ): Promise<Piece | undefined> {
-  return db.transaction('rw', tablesOf(db), async () => {
+  return db.transaction('rw', withPhotoHolders(db, tablesOf(db)), async () => {
     const photo = await db.photos.get(id)
     if (!photo?.deletedAt || photo.purgedAt) return undefined
     const now = nowIso()

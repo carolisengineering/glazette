@@ -1,5 +1,6 @@
 import { changeTime } from '../db/changeTime'
 import { type GlazetteDB, NO_SWATCH_PLACE } from '../db/db'
+import { shownPhotoIds, withPhotoHolders } from '../db/photoRefs'
 import type { Photo, Stage } from '../db/types'
 
 /**
@@ -72,54 +73,35 @@ export function releaseDropped(
   dropped: DroppedPhoto[],
 ): Promise<number> {
   if (dropped.length === 0) return Promise.resolve(0)
-  return db.transaction(
-    'rw',
-    [db.photos, db.entries, db.glazes, db.combos],
-    async () => {
-      const firstDrop = new Map<string, DroppedPhoto>()
-      for (const drop of dropped) {
-        if (!firstDrop.has(drop.photoId)) firstDrop.set(drop.photoId, drop)
-      }
-      const photos = (await db.photos.bulkGet([...firstDrop.keys()])).filter(
-        (p): p is Photo => !!p && !p.deletedAt && !p.purgedAt && !p.mergedInto,
-      )
-      if (photos.length === 0) return 0
+  return db.transaction('rw', withPhotoHolders(db, [db.photos]), async () => {
+    const firstDrop = new Map<string, DroppedPhoto>()
+    for (const drop of dropped) {
+      if (!firstDrop.has(drop.photoId)) firstDrop.set(drop.photoId, drop)
+    }
+    const photos = (await db.photos.bulkGet([...firstDrop.keys()])).filter(
+      (p): p is Photo => !!p && !p.deletedAt && !p.purgedAt && !p.mergedInto,
+    )
+    if (photos.length === 0) return 0
 
-      const shown = new Set<string>()
-      await db.entries
-        .filter((e) => !e.deletedAt && e.photoId !== undefined)
-        .each((e) => {
-          shown.add(e.photoId as string)
-        })
-      await db.glazes
-        .filter((g) => !g.deletedAt && g.swatchPhotoId !== undefined)
-        .each((g) => {
-          shown.add(g.swatchPhotoId as string)
-        })
-      await db.combos
-        .filter((c) => !c.deletedAt)
-        .each((c) => {
-          shown.add(c.swatchPhotoId)
-        })
+    const shown = await shownPhotoIds(db)
 
-      const now = new Date().toISOString()
-      const changes: { key: string; changes: Partial<Photo> }[] = []
-      for (const photo of photos) {
-        if (shown.has(photo.id)) continue
-        const drop = firstDrop.get(photo.id) as DroppedPhoto
-        changes.push({
-          key: photo.id,
-          changes: {
-            deletedAt: now,
-            ...placeOf(drop),
-            updatedAt: changeTime(photo, now),
-          },
-        })
-      }
-      if (changes.length > 0) await db.photos.bulkUpdate(changes)
-      return changes.length
-    },
-  )
+    const now = new Date().toISOString()
+    const changes: { key: string; changes: Partial<Photo> }[] = []
+    for (const photo of photos) {
+      if (shown.has(photo.id)) continue
+      const drop = firstDrop.get(photo.id) as DroppedPhoto
+      changes.push({
+        key: photo.id,
+        changes: {
+          deletedAt: now,
+          ...placeOf(drop),
+          updatedAt: changeTime(photo, now),
+        },
+      })
+    }
+    if (changes.length > 0) await db.photos.bulkUpdate(changes)
+    return changes.length
+  })
 }
 
 /** Where dropped photos wait for their release: a row beside the sync state. */
@@ -156,7 +138,7 @@ export async function holdDropped(
 export function releaseHeld(db: GlazetteDB): Promise<number> {
   return db.transaction(
     'rw',
-    [db.syncState, db.photos, db.entries, db.glazes, db.combos],
+    withPhotoHolders(db, [db.syncState, db.photos]),
     async () => {
       const held = await heldTable(db).get(HELD)
       if (!held) return 0

@@ -5,6 +5,7 @@ import { quietly } from '../sync/track'
 import { elapsed, track } from '../telemetry/telemetry'
 import { db, newId } from './db'
 import { releasePhoto } from './photoLinks'
+import { withPhotoHolders } from './photoRefs'
 import { DEFAULT_CLAY_NAME, DEFAULT_SETTINGS } from './seed'
 import {
   currentStage,
@@ -386,9 +387,10 @@ export async function markLost(id: string, lost: boolean): Promise<void> {
 }
 
 /**
- * Photos are shared between entries (hash dedupe), so they are removed per
- * entry with `removePhoto`. A glaze is deleted with `deleteGlaze`, which also
- * releases its swatch.
+ * Photos are shared between entries (hash dedupe), so a deleted step's photo
+ * is not deleted here: the next sync settles it (in `settlePhotos`, a live
+ * photo that only deleted steps show goes to Recently Deleted). A glaze is
+ * deleted with `deleteGlaze`, which also releases its swatch.
  */
 export async function softDelete(
   table: 'pieces' | 'entries' | 'clays',
@@ -398,20 +400,24 @@ export async function softDelete(
 }
 
 /**
- * Removes the photo from one entry. The Photo row is soft-deleted only when no
- * other live entry still shows it, because identical photos share one row.
+ * Removes the photo from one entry. The Photo row is soft-deleted unless a live
+ * step, glaze or combo still shows it, because identical photos share one row.
  */
 export async function removePhoto(entryId: string): Promise<void> {
-  await db.transaction('rw', db.entries, db.photos, db.pieces, async () => {
-    const entry = await db.entries.get(entryId)
-    if (!entry) throw new Error('Entry not found')
-    const { photoId } = entry
-    if (!photoId) return
-    const now = nowIso()
-    await db.entries.update(entryId, { photoId: undefined })
-    await releasePhoto(db, entry, photoId, now)
-    await db.pieces.update(entry.pieceId, { updatedAt: now })
-  })
+  await db.transaction(
+    'rw',
+    withPhotoHolders(db, [db.entries, db.photos, db.pieces]),
+    async () => {
+      const entry = await db.entries.get(entryId)
+      if (!entry) throw new Error('Entry not found')
+      const { photoId } = entry
+      if (!photoId) return
+      const now = nowIso()
+      await db.entries.update(entryId, { photoId: undefined })
+      await releasePhoto(db, entry, photoId, now)
+      await db.pieces.update(entry.pieceId, { updatedAt: now })
+    },
+  )
 }
 
 export async function upsertGlaze(

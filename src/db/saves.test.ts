@@ -156,6 +156,7 @@ test('saveStepEdit saves the note and date, swaps the photo, and replaces the la
   expect(live).toEqual([tenmoku?.id])
   expect(result.glazesChanged).toBe(true)
   expect(result.swap).toBeDefined()
+  expect((await db.photos.get(oldPhotoId as string))?.deletedAt).toBeTruthy()
 })
 
 test('saveStepEdit stores the given date', async () => {
@@ -427,6 +428,20 @@ test('saveTileCombo reuses a glaze that already has the typed name', async () =>
   })
   expect(await db.glazes.count()).toBe(before)
   expect((await db.combos.get(id))?.layers).toEqual([celadon.id, bottom.id])
+})
+
+test('saveTileCombo over a saved stack releases the photo it replaces', async () => {
+  const top = await seedGlaze('Celadon')
+  const bottom = await seedGlaze('Tenmoku')
+  const input = { bottomId: bottom.id, top: { glazeId: top.id } }
+  const id = await saveTileCombo({ ...input, image: swatch() })
+  const oldPhotoId = (await db.combos.get(id))?.swatchPhotoId as string
+  await saveTileCombo({
+    ...input,
+    image: { ...processedPhoto('crop2'), color: '#aabbcc' },
+  })
+  expect((await db.combos.get(id))?.swatchPhotoId).not.toBe(oldPhotoId)
+  expect((await db.photos.get(oldPhotoId))?.deletedAt).toBeTruthy()
 })
 
 test('saveTileCombo that fails leaves no new glaze and no photo', async () => {

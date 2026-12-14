@@ -253,6 +253,27 @@ test('a reused photo that was deleted here comes back for a live incoming step',
   expect(result).toMatchObject({ added: 1, updated: 1 })
 })
 
+test('a restored step brings back its photo even when the delete is dated ahead', async () => {
+  const FUTURE = '2099-01-01T00:00:00.000Z'
+  await db.photos.add({
+    ...photoWithBytes('ph1', H1, FUTURE),
+    updatedAt: FUTURE,
+  })
+  await importZip(
+    zipOf(
+      backup({
+        entries: [{ id: 'e1', pieceId: 'p1', stage: 'thrown', photoId: 'ph1' }],
+        photos: [photoMeta('ph1', H1)],
+      }),
+      [H1],
+    ),
+  )
+
+  const row = await db.photos.get('ph1')
+  expect(row?.deletedAt).toBeUndefined()
+  expect((row?.updatedAt ?? '') > FUTURE).toBe(true)
+})
+
 test('a reused photo that comes back forgets where it was', async () => {
   await db.photos.add({
     ...photoWithBytes('local-ph', H1, '2026-11-03'),

@@ -1,5 +1,6 @@
 import { changeTime } from './changeTime'
 import { db as appDb, type GlazetteDB } from './db'
+import { withPhotoHolders } from './photoRefs'
 import { bringBack } from './putBack'
 import { isHexColor } from './rowChecks'
 import { releaseSwatch } from './swatch'
@@ -27,7 +28,7 @@ export function putBackSwatch(
 ): Promise<PutBackSwatchResult | undefined> {
   return db.transaction(
     'rw',
-    [db.photos, db.photoBytes, db.glazes, db.combos],
+    withPhotoHolders(db, [db.photos, db.photoBytes, db.glazes, db.combos]),
     async (): Promise<PutBackSwatchResult | undefined> => {
       const photo = await db.photos.get(id)
       if (!photo?.deletedAt || photo.purgedAt) return undefined

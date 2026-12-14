@@ -1,10 +1,6 @@
 import { changeTime } from '../db/changeTime'
-import {
-  type GlazetteDB,
-  NO_SWATCH_PLACE,
-  newId,
-  UNDELETE_PHOTO,
-} from '../db/db'
+import { type GlazetteDB, NO_SWATCH_PLACE, newId } from '../db/db'
+import { undeleted } from '../db/photoRefs'
 import { compareEntries } from '../db/stage'
 import type { Combo, Glaze, Photo, StageEntry } from '../db/types'
 import { hashesHeld, keepBytes } from '../photos/bytes'
@@ -49,7 +45,9 @@ function addTo<T>(map: Map<string, T[]>, key: string, item: T): void {
  * is left alone: only an actual delete deletes a photo. Merged duplicates are
  * left alone. A live glaze's or combo's swatch counts as shown, like a live
  * step's photo, but a deleted glaze's or combo's doesn't delete it or give it
- * a place.
+ * a place. This reading of a step on a purged piece differs on purpose from
+ * the still-shown rule in photoRefs, where such a step still shows. Do not
+ * make them match.
  *
  * A purged photo (a stub) stays as it is. But if a live step, glaze or combo
  * still shows it, as after restoring a backup from before the purge, and this
@@ -111,8 +109,7 @@ export function settlePhotos(db: GlazetteDB): Promise<void> {
         changes.push({
           key: photo.id,
           changes: {
-            ...UNDELETE_PHOTO,
-            updatedAt: changeTime(photo, now),
+            ...undeleted(photo, now),
             ...(hasBytes ? {} : { needsDownload: 1 as const }),
           },
         })

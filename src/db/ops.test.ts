@@ -3,7 +3,7 @@ import { setSinkForTests } from '../telemetry/telemetry'
 import { resetAppDb } from '../test/appDb'
 import { recordEvents } from '../test/events'
 import { processedPhoto } from '../test/photos'
-import { db, UNDELETE_PHOTO } from './db'
+import { db } from './db'
 import {
   addGlazesToPiece,
   addStageEntry,
@@ -18,9 +18,10 @@ import {
   updatePiece,
   upsertClay,
 } from './ops'
+import { undeleted } from './photoRefs'
 import { buildPieceViews } from './queries'
 import { currentStage, STAGES } from './stage'
-import type { Settings } from './types'
+import type { Photo, Settings } from './types'
 
 beforeEach(async () => {
   await resetAppDb({ defaults: false })
@@ -277,7 +278,13 @@ test('undeleting a photo clears everything removing it set', async () => {
   const { updatedAt, dirty, ...before } = (await db.photos.get(photoId)) ?? {}
 
   await removePhoto(entry.id)
-  await db.photos.update(photoId, { ...UNDELETE_PHOTO })
+  await db.photos.update(
+    photoId,
+    undeleted(
+      (await db.photos.get(photoId)) as Photo,
+      new Date().toISOString(),
+    ),
+  )
 
   const {
     updatedAt: _u,

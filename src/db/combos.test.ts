@@ -1,7 +1,9 @@
 import type { SwatchImage } from '../photos/swatchImage'
 import { resetAppDb } from '../test/appDb'
+import { photoRow } from '../test/rows'
 import { comboId, deleteCombo, saveCombo } from './combos'
 import { db } from './db'
+import { withPhotoHolders } from './photoRefs'
 import { releaseSwatch } from './swatch'
 
 beforeEach(async () => {
@@ -113,8 +115,39 @@ test('a hidden combo still keeps its swatch', async () => {
   })
   const id = await saveCombo(['g1', 'g2'], swatch('h1'))
   const photoId = (await db.combos.get(id))?.swatchPhotoId as string
-  await db.transaction('rw', db.glazes, db.combos, db.photos, () =>
+  await db.transaction('rw', withPhotoHolders(db, [db.photos]), () =>
     releaseSwatch(db, photoId, '2026-11-19T01:00:00.000Z'),
   )
   expect((await db.photos.get(photoId))?.deletedAt).toBeUndefined()
+})
+
+const FUTURE = '2099-01-01T00:00:00.000Z'
+
+test('saving a combo whose photo was deleted ahead of the clock keeps the undelete dated to win', async () => {
+  await db.photos.add(
+    photoRow('ph1', 'h1', { deletedAt: FUTURE, updatedAt: FUTURE }),
+  )
+
+  const id = await saveCombo(['a', 'b'], swatch('h1'))
+
+  expect((await db.combos.get(id))?.swatchPhotoId).toBe('ph1')
+  const row = await db.photos.get('ph1')
+  expect(row?.deletedAt).toBeUndefined()
+  expect(row?.swatch).toBe(1)
+  expect((row?.updatedAt ?? '') > FUTURE).toBe(true)
+})
+
+test('saving a combo whose live photo already has the flag does not touch the photo', async () => {
+  await db.photos.add(
+    photoRow('ph1', 'h1', {
+      swatch: 1,
+      updatedAt: '2026-11-01T00:00:00.000Z',
+    }),
+  )
+
+  await saveCombo(['a', 'b'], swatch('h1'))
+
+  expect((await db.photos.get('ph1'))?.updatedAt).toBe(
+    '2026-11-01T00:00:00.000Z',
+  )
 })

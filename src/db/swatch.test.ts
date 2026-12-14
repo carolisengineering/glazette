@@ -1,8 +1,10 @@
 import type { SwatchImage } from '../photos/swatchImage'
 import { resetAppDb } from '../test/appDb'
-import { saveCombo } from './combos'
+import { entryRow, glazeRow, photoRow, pieceRow } from '../test/rows'
 import { db } from './db'
-import { deleteGlaze, liveSwatchIds, releaseSwatch, saveGlaze } from './swatch'
+import { removePhoto } from './ops'
+import { withPhotoHolders } from './photoRefs'
+import { deleteGlaze, releaseSwatch, saveGlaze } from './swatch'
 
 beforeEach(async () => {
   await resetAppDb({ defaults: false })
@@ -74,7 +76,7 @@ test('releaseSwatch keeps a photo another live glaze still links', async () => {
   expect((await db.glazes.get(b))?.swatchPhotoId).toBe(photoId)
   await saveGlaze({ ...base, id: a }, { kind: 'remove' })
   expect((await db.photos.get(photoId))?.deletedAt).toBeUndefined()
-  await db.transaction('rw', db.glazes, db.photos, () =>
+  await db.transaction('rw', withPhotoHolders(db, [db.photos]), () =>
     releaseSwatch(db, photoId, new Date().toISOString()),
   )
   expect((await db.photos.get(photoId))?.deletedAt).toBeUndefined()
@@ -89,7 +91,7 @@ test('releaseSwatch clears a stale place from the photo it throws away', async (
     lastComboId: 'c1',
     lastColor: '#112233',
   })
-  await db.transaction('rw', db.glazes, db.combos, db.photos, () =>
+  await db.transaction('rw', withPhotoHolders(db, [db.photos]), () =>
     releaseSwatch(db, photoId, new Date().toISOString()),
   )
   const row = await db.photos.get(photoId)
@@ -106,9 +108,7 @@ test('releaseSwatch with a place writes it and clears the other place fields', a
   await db.photos.update(photoId, { lastComboId: 'c1' })
   const released = await db.transaction(
     'rw',
-    db.glazes,
-    db.combos,
-    db.photos,
+    withPhotoHolders(db, [db.photos]),
     () =>
       releaseSwatch(db, photoId, new Date().toISOString(), {
         lastGlazeId: id,
@@ -131,26 +131,55 @@ test('deleteGlaze deletes the glaze and its swatch photo', async () => {
   expect((await db.photos.get(photoId))?.deletedAt).toBeTruthy()
 })
 
-test('liveSwatchIds skips deleted glazes', async () => {
-  const a = await saveGlaze(base, { kind: 'set', image: swatch('h1') })
-  const b = await saveGlaze(
-    { ...base, name: 'B' },
-    { kind: 'set', image: swatch('h2') },
-  )
-  const aPhoto = (await db.glazes.get(a))?.swatchPhotoId as string
-  const bPhoto = (await db.glazes.get(b))?.swatchPhotoId as string
-  await deleteGlaze(a)
-  expect(await liveSwatchIds(db)).toEqual(new Set([bPhoto]))
-  expect((await liveSwatchIds(db)).has(aPhoto)).toBe(false)
+test('a swatch that a live step also shows stays', async () => {
+  await db.photos.add(photoRow('p1', 'hash-p1'))
+  await db.pieces.add(pieceRow('pc'))
+  await db.entries.add(entryRow('e1', 'pc', 'bisqued', { photoId: 'p1' }))
+  await db.glazes.add(glazeRow('g1', 'Celadon', { swatchPhotoId: 'p1' }))
+  await saveGlaze({ ...base, id: 'g1' }, { kind: 'remove' })
+  expect((await db.photos.get('p1'))?.deletedAt).toBeUndefined()
+  expect((await db.glazes.get('g1'))?.swatchPhotoId).toBeUndefined()
 })
 
-test("liveSwatchIds includes live combos' swatches, not deleted ones'", async () => {
-  const live = await saveCombo(['g1', 'g2'], swatch('h1'))
-  const gone = await saveCombo(['g1', 'g3'], swatch('h2'))
-  const livePhoto = (await db.combos.get(live))?.swatchPhotoId as string
-  const gonePhoto = (await db.combos.get(gone))?.swatchPhotoId as string
-  await db.combos.update(gone, { deletedAt: '2026-11-19T00:00:00.000Z' })
-  const ids = await liveSwatchIds(db)
-  expect(ids.has(livePhoto)).toBe(true)
-  expect(ids.has(gonePhoto)).toBe(false)
+test('it goes once the step lets go too', async () => {
+  await db.photos.add(photoRow('p1', 'hash-p1'))
+  await db.pieces.add(pieceRow('pc'))
+  await db.entries.add(entryRow('e1', 'pc', 'bisqued', { photoId: 'p1' }))
+  await db.glazes.add(glazeRow('g1', 'Celadon', { swatchPhotoId: 'p1' }))
+  await saveGlaze({ ...base, id: 'g1' }, { kind: 'remove' })
+  await removePhoto('e1')
+  const photo = await db.photos.get('p1')
+  expect(photo?.deletedAt).toBeTruthy()
+  expect(photo?.lastEntryId).toBe('e1')
+})
+
+const FUTURE = '2099-01-01T00:00:00.000Z'
+
+test('saving a swatch whose photo was deleted ahead of the clock keeps the undelete dated to win', async () => {
+  await db.photos.add(
+    photoRow('ph1', 'h1', { deletedAt: FUTURE, updatedAt: FUTURE }),
+  )
+
+  const id = await saveGlaze(base, { kind: 'set', image: swatch('h1') })
+
+  expect((await db.glazes.get(id))?.swatchPhotoId).toBe('ph1')
+  const row = await db.photos.get('ph1')
+  expect(row?.deletedAt).toBeUndefined()
+  expect(row?.swatch).toBe(1)
+  expect((row?.updatedAt ?? '') > FUTURE).toBe(true)
+})
+
+test('saving a swatch whose live photo already has the flag does not touch the photo', async () => {
+  await db.photos.add(
+    photoRow('ph1', 'h1', {
+      swatch: 1,
+      updatedAt: '2026-11-01T00:00:00.000Z',
+    }),
+  )
+
+  await saveGlaze(base, { kind: 'set', image: swatch('h1') })
+
+  expect((await db.photos.get('ph1'))?.updatedAt).toBe(
+    '2026-11-01T00:00:00.000Z',
+  )
 })
